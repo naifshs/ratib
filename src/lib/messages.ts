@@ -21,7 +21,7 @@ export function useMessages() {
   const state = useStore()
   const { confirmMessage, ignoreMessage, reopenMessage, showToast, rules, commitments, payments, expenses, today } = state
 
-  const done = (m: SmsMessage, text: string) => showToast({ text, undo: () => void reopenMessage(m.id) })
+  const done = (m: SmsMessage, text: string) => showToast({ text, undo: () => reopenMessage(m.id) })
 
   /** A negative amount is a refund. */
   function addExpense(m: SmsMessage, e: Pick<DailyExpense, 'date' | 'description' | 'spendType' | 'amount'>) {
@@ -45,7 +45,7 @@ export function useMessages() {
     return confirmMessage(m.id, {})
   }
   function ignore(m: SmsMessage) {
-    showToast({ text: t('sms.didIgnore'), undo: () => void reopenMessage(m.id) })
+    showToast({ text: t('sms.didIgnore'), undo: () => reopenMessage(m.id) })
     return ignoreMessage(m.id)
   }
 
@@ -55,7 +55,7 @@ export function useMessages() {
     const amount = riyals(m)
     const spendType = suggestSpendType(m, rules, commitments)
     if (best) {
-      const run = best.recorded ? () => void settle(m) : () => void payItems(m, best.items, amount, best.name)
+      const run = best.recorded ? () => settle(m) : () => payItems(m, best.items, amount, best.name)
       return {
         matches, best,
         question: t(best.recorded ? 'sms.askRecorded' : 'sms.askMatch', { name: best.name }),
@@ -68,7 +68,7 @@ export function useMessages() {
       const e = { date: messageDate(m), description: m.merchant ?? '', spendType, amount: m.kind === 'refund' ? -amount : amount }
       return {
         matches, best, question: null,
-        quick: { label: t(m.kind === 'refund' ? 'sms.confirmRefund' : 'sms.confirmAs', { type: f.option('spendType', spendType) }), run: () => void addExpense(m, e) },
+        quick: { label: t(m.kind === 'refund' ? 'sms.confirmRefund' : 'sms.confirmAs', { type: f.option('spendType', spendType) }), run: () => addExpense(m, e) },
       }
     }
     return { matches, best, question: null, quick: null }

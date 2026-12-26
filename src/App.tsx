@@ -1,10 +1,10 @@
-import type { Session } from '@supabase/supabase-js'
-import { ChartColumn, House, ListChecks, PencilLine, Settings as Gear } from 'lucide-react'
+import { ChartColumn, CloudOff, House, ListChecks, PencilLine, Settings as Gear } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { applyLanguage } from './i18n'
-import { supabase } from './lib/supabase'
+import { useFormat } from './lib/format'
+import { hasStoredSession, supabase } from './lib/supabase'
 import Commitments from './screens/Commitments'
 import CommitmentForm from './screens/CommitmentForm'
 import Forecast from './screens/Forecast'
@@ -12,6 +12,7 @@ import Home from './screens/Home'
 import Login from './screens/Login'
 import Messages from './screens/Messages'
 import Settings from './screens/Settings'
+import Spending from './screens/Spending'
 import { useStore } from './store'
 
 const TABS = [
@@ -22,35 +23,46 @@ const TABS = [
   { to: '/settings', key: 'settings', Icon: Gear },
 ] as const
 
+/** Remembered so that the app opens without internet */
+const USER = 'ratib.user'
+
 export default function App() {
   const language = useStore((s) => s.settings.language)
-  const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
+  const [userId, setUserId] = useState<string | null | undefined>(() =>
+    (!supabase ? null : hasStoredSession() ? localStorage.getItem(USER) ?? undefined : undefined))
   useEffect(() => applyLanguage(language), [language])
 
   useEffect(() => {
     if (!supabase) return
     // Fires once at start with the stored session, then on every change
-    const { data } = supabase.auth.onAuthStateChange((_, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) {
+        localStorage.setItem(USER, session.user.id)
+        setUserId(session.user.id)
+      } else if (event === 'SIGNED_OUT' || !hasStoredSession()) {
+        localStorage.removeItem(USER)
+        setUserId(null)
+      } else setUserId((id) => id ?? null)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
-  const userId = session?.user.id
   useEffect(() => {
-    if (session === undefined) return
-    const { load, clear } = useStore.getState()
-    clear()
-    if (!userId) return
-    void load()
+    const { start, load, clear } = useStore.getState()
+    if (!userId) return clear()
+    void start(userId)
     // The installed app stays open for days: refresh the data and today's date on return.
-    const onVisible = () => { if (document.visibilityState === 'visible') void load() }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-    // Token refreshes replace `session` without changing the user
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, session === undefined])
+    const refresh = () => { if (document.visibilityState === 'visible') void load() }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [userId])
 
-  if (session === undefined) return <Message>…</Message>
-  if (!session) return <Login />
+  if (userId === undefined) return <Message>…</Message>
+  if (!userId) return <Login />
   return <Shell />
 }
 
@@ -61,7 +73,7 @@ const Message = ({ children }: { children: ReactNode }) => (
 function Shell() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const { status, load, saveFailed, dismissError, toast, showToast } = useStore()
+  const { status, load, problem, dismissProblem, toast, showToast } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
   useEffect(() => {
@@ -82,6 +94,7 @@ function Shell() {
 
   return (
     <>
+      <OfflineNote />
       <main className="mx-auto max-w-lg px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+6rem)]">
         <Routes>
           <Route path="/" element={<Home />} />
@@ -90,17 +103,18 @@ function Shell() {
           <Route path="/edit/:id" element={<CommitmentForm key={pathname} />} />
           <Route path="/forecast" element={<Forecast />} />
           <Route path="/messages" element={<Messages />} />
+          <Route path="/spending" element={<Spending />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {saveFailed && (
+      {problem && (
         <div role="alert" className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-warn py-1 ps-4 pe-1 text-card">
-          <span className="text-sm">{t('error.save')}</span>
-          <button className="min-h-11 px-3 font-semibold" onClick={dismissError}>{t('close')}</button>
+          <span className="text-sm">{t(`error.${problem}`)}</span>
+          <button className="min-h-11 px-3 font-semibold" onClick={dismissProblem}>{t('close')}</button>
         </div>
       )}
-      {toast && !saveFailed && (
+      {toast && !problem && (
         <div role="status" className="toast fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex min-h-13 max-w-md items-center justify-between gap-3 rounded-2xl bg-ink ps-4 pe-1 text-bg">
           <span className="min-w-0 truncate">{toast.text}</span>
           {toast.undo && (
@@ -124,5 +138,26 @@ function Shell() {
         </ul>
       </nav>
     </>
+  )
+}
+
+/** Shown on every screen while the server cannot be reached */
+function OfflineNote() {
+  const { t } = useTranslation()
+  const f = useFormat()
+  const { offline, waiting, stored, syncedAt } = useStore()
+  if (!offline) return null
+  return (
+    <div role="status" className="mx-auto max-w-lg px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] [&+main]:pt-4">
+      <div className="flex gap-3 rounded-2xl bg-sunk px-4 py-3 text-sm">
+        <CloudOff size={18} strokeWidth={1.8} className="mt-0.5 shrink-0 text-muted" aria-hidden />
+        <div>
+          <p className="font-semibold">{syncedAt ? t('offline.since', { time: f.dateTime(syncedAt) }) : t('offline.title')}</p>
+          {waiting > 0 && (
+            <p className={stored ? 'text-muted' : 'text-warn'}>{t(stored ? 'offline.waiting' : 'offline.unsafe', { count: waiting, n: f.num(waiting) })}</p>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

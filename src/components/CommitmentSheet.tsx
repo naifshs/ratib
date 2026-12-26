@@ -87,7 +87,7 @@ function Details({ c, onClose }: { c: Commitment; onClose: () => void }) {
               </label>
               <button className="btn-soft w-full" disabled={actualAmount === null}
                 onClick={() => {
-                  void pay([{ commitmentId: c.id, cycleIndex: now, actualAmount: actualAmount! }])
+                  pay([{ commitmentId: c.id, cycleIndex: now, actualAmount: actualAmount! }])
                   close()
                 }}>
                 {t(item.paid ? 'sheet.update' : 'sheet.payActual')}
@@ -108,17 +108,17 @@ function Details({ c, onClose }: { c: Commitment; onClose: () => void }) {
                       {t('sheet.prepayUntil', { date: f.fullDate(dueDate(c, chosen.at(-1)!, payday)), amount: f.money(chosen.length * c.amount) })}
                     </p>
                   )}
-                  <button className="btn-soft w-full" disabled={!chosen.length} onClick={() => void payCycles(chosen)}>{t('sheet.prepayDo')}</button>
+                  <button className="btn-soft w-full" disabled={!chosen.length} onClick={() => payCycles(chosen)}>{t('sheet.prepayDo')}</button>
                 </>
               )}
               {left.length > 0 && (
                 <button className="btn-soft w-full"
-                  onClick={() => { if (confirm(t('sheet.settleConfirm', { n: f.num(left.length) }))) void payCycles(left) }}>
+                  onClick={() => { if (confirm(t('sheet.settleConfirm', { n: f.num(left.length) }))) payCycles(left) }}>
                   {t('sheet.settle')} · {f.money(left.length * c.amount)}
                 </button>
               )}
               {prepaid.length > 0 && (
-                <button className="btn-soft w-full" onClick={() => void unpay(prepaid.map((x) => x.id))}>
+                <button className="btn-soft w-full" onClick={() => unpay(prepaid.map((x) => x.id))}>
                   {t('sheet.undoPrepaid', { n: f.num(prepaid.length) })}
                 </button>
               )}
@@ -128,7 +128,7 @@ function Details({ c, onClose }: { c: Commitment; onClose: () => void }) {
           <div className="flex gap-2">
             <button className="btn-soft flex-1" onClick={() => navigate(`/edit/${c.id}`)}>{t('sheet.edit')}</button>
             <button className="btn-soft flex-1" onClick={() => {
-              void saveCommitments([{ ...c, archivedAt: c.archivedAt ? null : new Date().toISOString() }])
+              saveCommitments([{ ...c, archivedAt: c.archivedAt ? null : new Date().toISOString() }])
               close()
             }}>
               {t(c.archivedAt ? 'sheet.restore' : 'sheet.archive')}

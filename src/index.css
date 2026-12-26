@@ -31,6 +31,8 @@
   --color-family: light-dark(#7b5ea7, #9a7fcb);
   --color-bills: light-dark(#0f8f84, #2fa291);
   --color-rest: light-dark(#7e8a86, #7d8985);
+  /* a normal cycle in the forecast; tight ones use warn (checked for colour-blind readers) */
+  --color-bar: light-dark(#5f9c89, #4f8574);
   --color-budget: light-dark(#b3beb8, #525f5b);
   --color-tabby: light-dark(#c5ecdd, #24493d);
   --color-tabby-ink: light-dark(#0e4a39, #b5ead6);

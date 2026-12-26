@@ -6,8 +6,9 @@
   "close": "Close",
   "error": {
     "load": "Your data could not be loaded. Check your connection and try again.",
-    "save": "The change was not saved. Check your connection and try again.",
-    "login": "Sign-in failed. Check your email, password and connection."
+    "login": "Sign-in failed. Check your email, password and connection.",
+    "refused": "The last change was not accepted, so your data is back as it was.",
+    "offline": "This needs internet. Try again when you are connected."
   },
   "login": {
     "title": "Sign in",
@@ -43,7 +44,9 @@
     "paid_other": "Paid · {{n}} items",
     "items_one": "{{n}} item",
     "items_other": "{{n}} items",
-    "split": "Where your salary goes"
+    "split": "Where your salary goes",
+    "savingsOk": "What is left covers your {{target}} savings target",
+    "savingsShort": "{{amount}} short of your {{target}} savings target"
   },
   "item": {
     "overdue": "Overdue",
@@ -147,7 +150,24 @@
     "ongoing": "Ongoing, no end"
   },
   "forecast": {
-    "soon": "The 60-cycle forecast arrives in phase 3."
+    "chart": "Commitments in the coming cycles",
+    "salaryLine": "Salary {{amount}}",
+    "normal": "Below {{pct}}",
+    "tight": "{{pct}} of salary or more",
+    "committed": "Commitments",
+    "ofSalary": "{{pct}} of salary",
+    "short": "More than your salary",
+    "details": "{{month}} details",
+    "cycle": "Cycle",
+    "changes": "Coming changes",
+    "noChanges": "No commitment starts or ends in the coming cycles.",
+    "allChanges": "All changes",
+    "up": "{{amount}} more",
+    "down": "{{amount}} less",
+    "all": "All cycles",
+    "noTight": "No cycle has commitments of {{pct}} of your salary or more.",
+    "tightCount_one": "One cycle has commitments of {{pct}} of your salary or more: {{month}}.",
+    "tightCount_other": "{{n}} cycles have commitments of {{pct}} of your salary or more. The first is {{month}}."
   },
   "settings": {
     "salary": "Net salary",
@@ -165,7 +185,9 @@
     "theme": "Theme",
     "theme_auto": "Automatic",
     "theme_light": "Light",
-    "theme_dark": "Dark"
+    "theme_dark": "Dark",
+    "signOutWaiting_one": "One change has not been sent yet and will be lost. Sign out?",
+    "signOutWaiting_other": "{{n}} changes have not been sent yet and will be lost. Sign out?"
   },
   "category": {
     "savings": "Savings",
@@ -342,5 +364,73 @@
     "revokeConfirm": "No new messages will arrive until you create another token. Stop it?",
     "auto": "Auto-confirm known merchants",
     "autoHint": "Purchases from merchants you confirmed before are added without asking."
+  },
+  "offline": {
+    "title": "No internet",
+    "since": "No internet. Data as of {{time}}",
+    "waiting_one": "One change is saved on your phone and will be sent when you are back online.",
+    "waiting_other": "{{n}} changes are saved on your phone and will be sent when you are back online.",
+    "unsafe": "Saving on the phone failed. Keep the app open until you are back online."
+  },
+  "spending": {
+    "title": "Spending",
+    "short": "Expense",
+    "add": "Add expense",
+    "edit": "Edit expense",
+    "delete": "Delete expense",
+    "deleted": "Expense deleted",
+    "what": "Description (optional)",
+    "yesterday": "Yesterday",
+    "method": "Paid with",
+    "fromSms": "From a bank message",
+    "spent": "Spent",
+    "spentSoFar": "Spent {{amount}}",
+    "left": "{{amount}} left in budgets",
+    "previous": "Previous cycle",
+    "next": "Next cycle",
+    "budgets": "Budgets",
+    "byType": "By spend type",
+    "newBudget": "New budget",
+    "noBudget": "No budget",
+    "noBudgets": "Set a monthly amount for a spend type such as groceries. It is set aside from your salary, and you see what is left of it.",
+    "monthly": "Monthly amount",
+    "leftOf": "{{amount}} left of {{of}}",
+    "over": "{{amount}} over {{of}}",
+    "bnpl": "{{amount}} of it for Tabby and Tamara",
+    "freeAfter": "Left for you after this: {{amount}}",
+    "overlap": "You have a commitment of the same type: {{names}}. If this budget is for it, it will be counted twice.",
+    "removeBudget": "Remove budget",
+    "budgetRemoved": "Removed the {{name}} budget",
+    "expenses": "All expenses",
+    "none": "No expenses in this cycle."
+  },
+  "backup": {
+    "title": "Your data",
+    "hint": "An Excel file with everything in the app. Keep it somewhere private: it has your salary and commitments.",
+    "prepare": "Prepare an Excel backup",
+    "save": "Save {{name}}",
+    "id": "ID",
+    "status": "Status",
+    "payments": "Payments",
+    "cycleStart": "Cycle start",
+    "paidAt": "Paid on",
+    "fromSms": "From a bank message",
+    "yes": "Yes",
+    "no": "No",
+    "currency": "Currency",
+    "text": "Text",
+    "list": "List",
+    "rules": "Merchant types",
+    "madeOn": "Backup date",
+    "sms_pending": "Waiting",
+    "sms_confirmed": "Confirmed",
+    "sms_ignored": "Ignored",
+    "reset": "Delete all data",
+    "resetWhat": "This deletes your commitments, payments, budgets, expenses, bank messages and lists. Your salary, payday and shortcut token stay.",
+    "resetForever": "This cannot be undone. Prepare an Excel backup first if you need the data.",
+    "resetWord": "DELETE",
+    "resetType": "Type {{word}} to confirm",
+    "resetDo": "Delete for good",
+    "resetDone": "Your data was deleted"
   }
 }

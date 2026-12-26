@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { DueItem } from '../domain/cycle'
+import { TIGHT } from '../domain/forecast'
 import { isBnpl } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { Money } from './ui'
@@ -17,8 +18,8 @@ const FILL = {
 }
 
 /** One bar for the whole salary. The list under it carries the names and amounts. */
-export default function SalarySplit({ due, budget, free, committedPct }: {
-  due: DueItem[]; budget: number; free: number; committedPct: number
+export default function SalarySplit({ due, budget, free, committedPct, savings }: {
+  due: DueItem[]; budget: number; free: number; committedPct: number; savings: { target: number; short: number }
 }) {
   const { t } = useTranslation()
   const f = useFormat()
@@ -42,7 +43,12 @@ export default function SalarySplit({ due, budget, free, committedPct }: {
           </li>
         ))}
       </ul>
-      <p className={`mt-4 text-sm ${committedPct >= 0.9 ? 'text-warn' : 'text-muted'}`}>{t('home.committedPct', { pct: f.pct(committedPct) })}</p>
+      <p className={`mt-4 text-sm ${committedPct >= TIGHT ? 'text-warn' : 'text-muted'}`}>{t('home.committedPct', { pct: f.pct(committedPct) })}</p>
+      {savings.target > 0 && (
+        <p className={`mt-1 text-sm ${savings.short ? 'text-warn' : 'text-muted'}`}>
+          {t(savings.short ? 'home.savingsShort' : 'home.savingsOk', { target: f.money(savings.target), amount: f.money(savings.short) })}
+        </p>
+      )}
     </section>
   )
 }

@@ -1,16 +1,17 @@
-import { ChevronDown, MessageSquareText } from 'lucide-react'
+import { ChevronDown, MessageSquareText, PencilLine } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import CommitmentSheet from '../components/CommitmentSheet'
 import DueRow from '../components/DueRow'
+import { ExpenseSheet } from '../components/ExpenseForm'
 import Guilloche from '../components/Guilloche'
 import { Tile } from '../components/look'
 import PayButton from '../components/PayButton'
 import SalarySplit from '../components/SalarySplit'
 import { Heading, Money } from '../components/ui'
 import { cycleIndex, daysBetween, missedItems, salaryDate, type DueItem } from '../domain/cycle'
-import { summarize } from '../domain/summary'
+import { round2, savings, summarize } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { usePay } from '../lib/pay'
 import { useStore } from '../store'
@@ -30,8 +31,9 @@ export default function Home() {
   const { t } = useTranslation()
   const f = useFormat()
   const state = useStore()
-  const { today, settings: { payday, netSalary, language } } = state
+  const { today, settings: { payday, netSalary, savingsTargetPct, language } } = state
   const [open, setOpen] = useState<string | null>(null)
+  const [spending, setSpending] = useState(false)
   const cycle = cycleIndex(today, payday)
   const s = summarize(state, cycle, today)
   const missed = missedItems(state.commitments, state.payments, today, payday)
@@ -76,6 +78,19 @@ export default function Home() {
             <span className="font-semibold">{f.weekday(nextPay)} · {t('days', { count: days, n: f.num(days) })}</span>
           </span>
         </div>
+      </section>
+
+      <section className="card mt-3 flex items-center gap-2 pe-3">
+        <Link to="/spending" className="min-w-0 flex-1 py-3 ps-5">
+          <span className="block font-semibold">{t('spending.title')}</span>
+          <span className="block text-sm text-muted">{t('spending.spentSoFar', { amount: f.money(s.spent) })}</span>
+          {s.budgets.length > 0 && (
+            <span className="block text-sm text-muted">{t('spending.left', { amount: f.money(round2(s.budgets.reduce((x, b) => x + Math.max(0, b.left), 0))) })}</span>
+          )}
+        </Link>
+        <button type="button" className="btn-soft min-h-11! shrink-0" onClick={() => setSpending(true)}>
+          <PencilLine size={18} aria-hidden />{t('spending.short')}
+        </button>
       </section>
 
       {waiting > 0 && (
@@ -127,9 +142,11 @@ export default function Home() {
       {netSalary > 0 && (
         <>
           <Heading end={<Money value={netSalary} />}>{t('home.split')}</Heading>
-          <SalarySplit due={s.due} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct} />
+          <SalarySplit due={s.due} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
+            savings={savings(s, netSalary, savingsTargetPct)} />
         </>
       )}
+      {spending && <ExpenseSheet onClose={() => setSpending(false)} />}
       {open && <CommitmentSheet id={open} onClose={() => setOpen(null)} />}
     </>
   )

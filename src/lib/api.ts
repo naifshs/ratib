@@ -2,6 +2,7 @@ import { cycleIndex, cycleRange } from '../domain/cycle'
 import type {
   Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
 } from '../domain/types'
+import { ServerError } from './outbox'
 import { supabase } from './supabase'
 
 type Row = Record<string, unknown>
@@ -17,13 +18,13 @@ const db = () => {
   return supabase
 }
 
-function check<T>(r: { data: T; error: { message: string } | null }): T {
-  if (r.error) throw new Error(r.error.message)
+function check<T>(r: { data: T; error: { message: string } | null; status: number }): T {
+  if (r.error) throw new ServerError(r.error.message, r.status)
   return r.data
 }
 
 /** The API returns at most 1000 rows at a time. */
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message: string } | null }>) {
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message: string } | null; status: number }>) {
   const size = 1000
   const out: T[] = []
   for (let from = 0; ; from += size) {
@@ -35,21 +36,22 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Ro
 
 const SETTINGS = 'payday, net_salary, savings_target_pct, language, digits, auto_confirm'
 const MESSAGE = 'id, received_at, sender, redacted_text, kind, amount, currency, merchant, occurred_on, status'
+const EXPENSE = 'id, date, description, spend_type, amount, method, sms_id'
+/** Cycles of daily expenses kept on the device, besides the current one */
+export const PAST_CYCLES = 12
 const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, account, pay_group, notes, archived_at, created_at'
 
 export async function loadAll(today: string, defaults: Settings) {
   const row = check(await db().from('settings').select(SETTINGS).maybeSingle())
   const settings = row ? fromRow<Settings>(row) : defaults
-  const cycle = cycleIndex(today, settings.payday)
-  const since = cycleRange(cycle, settings.payday).start
+  const since = cycleRange(cycleIndex(today, settings.payday) - PAST_CYCLES, settings.payday).start
   const messages = () => db().from('sms_messages').select(MESSAGE).order('received_at', { ascending: false }).order('id')
   const [commitments, payments, budgets, expenses, options, rules, pending, handled, token] = await Promise.all([
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount, sms_id')
       .order('id').range(a, b)),
     all<Budget>((a, b) => db().from('budgets').select('spend_type, monthly_amount').order('spend_type').range(a, b)),
-    all<DailyExpense>((a, b) => db().from('daily_expenses').select('id, date, description, spend_type, amount, method, sms_id')
-      .gte('date', since).order('id').range(a, b)),
+    all<DailyExpense>((a, b) => db().from('daily_expenses').select(EXPENSE).gte('date', since).order('id').range(a, b)),
     all<ListOption>((a, b) => db().from('list_options').select('kind, value, hidden').order('kind').order('value').range(a, b)),
     all<MerchantRule>((a, b) => db().from('merchant_rules').select('merchant_pattern, spend_type').order('merchant_pattern').range(a, b)),
     all<SmsMessage>((a, b) => messages().eq('status', 'pending').range(a, b)),
@@ -60,20 +62,26 @@ export async function loadAll(today: string, defaults: Settings) {
   return { settings, commitments, payments, budgets, expenses, options, rules, messages: [...pending, ...handled], token }
 }
 
-export async function saveSettings(s: Settings, paydayChanged: boolean) {
-  // Also moves recorded payments whose due date lands in another cycle.
-  if (paydayChanged) check(await db().rpc('set_payday', { new_payday: s.payday }))
-  check(await db().from('settings').upsert(toRow(s)))
+/** Everything, for a backup file */
+export async function loadBackup(today: string, defaults: Settings) {
+  const [data, expenses, messages] = await Promise.all([
+    loadAll(today, defaults),
+    all<DailyExpense>((a, b) => db().from('daily_expenses').select(EXPENSE).order('date').order('id').range(a, b)),
+    all<SmsMessage>((a, b) => db().from('sms_messages').select(MESSAGE).order('received_at').order('id').range(a, b)),
+  ])
+  return { ...data, expenses, messages }
 }
 
-export const saveCommitments = async (c: Commitment[]) => void check(await db().from('commitments').upsert(c.map(toRow)))
-export const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
+const saveSettings = async (s: Settings) => void check(await db().from('settings').upsert(toRow(s)))
+
+const saveCommitments = async (c: Commitment[]) => void check(await db().from('commitments').upsert(c.map(toRow)))
+const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
 export const renameOption = async (kind: OptionKind, from: string, to: string, hideOld: boolean) =>
   void check(await db().rpc('rename_option', { p_kind: kind, p_old: from, p_new: to, p_hide_old: hideOld }))
-export const deleteCommitment = async (id: string) => void check(await db().from('commitments').delete().eq('id', id))
-export const savePayments = async (p: Payment[]) =>
+const deleteCommitment = async (id: string) => void check(await db().from('commitments').delete().eq('id', id))
+const savePayments = async (p: Payment[]) =>
   void check(await db().from('payments').upsert(p.map(toRow), { onConflict: 'commitment_id,cycle_index' }))
-export const deletePayments = async (ids: string[]) => void check(await db().from('payments').delete().in('id', ids))
+const deletePayments = async (ids: string[]) => void check(await db().from('payments').delete().in('id', ids))
 
 export interface SmsEffects {
   expense?: DailyExpense
@@ -81,14 +89,49 @@ export interface SmsEffects {
   /** remembers this spend type for the merchant */
   rule?: MerchantRule
 }
-export const confirmSms = async (id: string, { expense, payments = [], rule }: SmsEffects) =>
-  void check(await db().rpc('confirm_sms', {
+async function confirmSms(id: string, { expense, payments = [], rule }: SmsEffects) {
+  const r = await db().rpc('confirm_sms', {
     p_id: id, p_expense: expense ? toRow(expense) : null, p_payments: payments.map(toRow),
     p_merchant: rule?.merchantPattern ?? null, p_spend_type: rule?.spendType ?? null,
-  }))
-export const reopenSms = async (id: string) => void check(await db().rpc('reopen_sms', { p_id: id }))
-export const ignoreSms = async (id: string) =>
+  })
+  // Sent before, but the answer never arrived
+  if (!r.error?.message.includes('not pending')) check(r)
+}
+const reopenSms = async (id: string) => void check(await db().rpc('reopen_sms', { p_id: id }))
+const ignoreSms = async (id: string) =>
   void check(await db().from('sms_messages').update({ status: 'ignored' }).eq('id', id).eq('status', 'pending'))
+const saveExpense = async (e: DailyExpense) => void check(await db().from('daily_expenses').upsert(toRow(e)))
+const deleteExpense = async (id: string) => void check(await db().from('daily_expenses').delete().eq('id', id))
+const saveBudget = async (b: Budget) => void check(await db().from('budgets').upsert(toRow(b)))
+
+/**
+ * Changes that can wait on the device. Each one can be sent twice without harm, because an answer can get lost.
+ * Their names and arguments are stored, so a renamed one would be dropped.
+ */
+const CHANGES = {
+  saveSettings, saveCommitments, saveOptions, deleteCommitment, savePayments, deletePayments,
+  confirmSms, reopenSms, ignoreSms, saveExpense, deleteExpense, saveBudget,
+}
+type Changes = typeof CHANGES
+export interface Call {
+  name: keyof Changes
+  args: unknown[]
+}
+export const call = <K extends keyof Changes>(name: K, ...args: Parameters<Changes[K]>): Call => ({ name, args })
+export const send = async ({ name, args }: Call) => {
+  const change = CHANGES[name] as ((...a: unknown[]) => Promise<void>) | undefined
+  if (!change) throw new ServerError(`unknown change: ${name}`, 400)
+  await change(...args)
+}
+
+// The rest needs the server's answer, so it works only with internet.
+
+/** Also moves recorded payments whose due date lands in another cycle. */
+export async function savePayday(s: Settings) {
+  check(await db().rpc('set_payday', { new_payday: s.payday }))
+  await saveSettings(s)
+}
+export const resetData = async () => void check(await db().rpc('reset_data'))
 
 export const revokeTokens = async () =>
   void check(await db().from('ingest_tokens').update({ revoked_at: new Date().toISOString() }).is('revoked_at', null))

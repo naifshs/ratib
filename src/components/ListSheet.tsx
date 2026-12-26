@@ -42,11 +42,11 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
   // Tabby and Tamara are not categories the user can create
   const allowed = (v: string) => kind !== 'category' || (v !== 'tabby' && v !== 'tamara')
 
-  async function add(close: () => void) {
+  function add(close: () => void) {
     const v = resolve(query)
     if (!allowed(v)) return
     setQuery('')
-    if (kind !== 'payGroup') await saveOptions([{ kind, value: v, hidden: false }])
+    if (kind !== 'payGroup') saveOptions([{ kind, value: v, hidden: false }])
     if (onPick) { onPick(v); close() }
   }
 
@@ -64,12 +64,12 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
     const name = f.option(kind, c.value)
     if (kind === 'payGroup') {
       if (!confirm(t('lists.ungroupConfirm', { name }))) return
-      void saveCommitments(commitments.filter((x) => x.payGroup === c.value).map((x) => ({ ...x, payGroup: '' })))
+      saveCommitments(commitments.filter((x) => x.payGroup === c.value).map((x) => ({ ...x, payGroup: '' })))
       if (value === c.value) onPick?.('')
       return
     }
     if (c.count > 0 && !confirm(t('lists.hideConfirm', { name, count: c.count, n: f.num(c.count) }))) return
-    void saveOptions([{ kind, value: c.value, hidden: true }])
+    saveOptions([{ kind, value: c.value, hidden: true }])
   }
 
   return (
@@ -82,7 +82,7 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
       {(close) => (
         <>
           {/* A form, so that the keyboard's own button adds the typed value */}
-          <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (isNew) void add(close) }}>
+          <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (isNew) add(close) }}>
             <input className="field" value={query} maxLength={100} enterKeyHint="done"
               placeholder={t(kind === 'payGroup' && !onPick ? 'lists.search' : 'lists.searchOrAdd')}
               aria-label={t('lists.searchOrAdd')} onChange={(e) => setQuery(e.target.value)} />

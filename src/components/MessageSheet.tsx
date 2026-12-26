@@ -45,7 +45,7 @@ export default function MessageSheet({ m, onClose }: { m: SmsMessage; onClose: (
               <p className="px-1">{outcome(m)}</p>
               {m.kind !== 'declined' && (
                 <>
-                  <button className="btn-soft w-full" onClick={() => { void reopen(m); close() }}>{t('sms.reopen')}</button>
+                  <button className="btn-soft w-full" onClick={() => { reopen(m); close() }}>{t('sms.reopen')}</button>
                   {m.status === 'confirmed' && <p className="px-1 text-sm text-muted">{t('sms.reopenHint')}</p>}
                 </>
               )}
@@ -93,13 +93,13 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
 
   function submit() {
     if (!as || missing.length) return setShowMissing(true)
-    if (as === 'none') void settle(m)
+    if (as === 'none') settle(m)
     else if (as === 'payment') {
       const group = picked[0]!.commitment.payGroup
       const name = picked.length === 1 ? picked[0]!.commitment.name
         : group && picked.every((d) => d.commitment.payGroup === group) ? group : picked.map((d) => d.commitment.name).join(t('comma'))
       void (toPay.length ? payItems(m, toPay, value, name) : settle(m))
-    } else void addExpense(m, { date, description: description.trim(), spendType, amount: as === 'refund' ? -value! : value! })
+    } else addExpense(m, { date, description: description.trim(), spendType, amount: as === 'refund' ? -value! : value! })
     close()
   }
 
@@ -180,7 +180,7 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
           <p role="alert" className="px-1 text-warn">{as ? t('form.missing', { fields: missing.join(t('comma')) }) : t('sms.chooseFirst')}</p>
         )}
         <button type="button" className="btn-main w-full" onClick={submit}>{t('sms.confirm')}</button>
-        <button type="button" className="btn w-full text-muted" onClick={() => { void ignore(m); close() }}>{t('sms.ignoreMessage')}</button>
+        <button type="button" className="btn w-full text-muted" onClick={() => { ignore(m); close() }}>{t('sms.ignoreMessage')}</button>
       </div>
     </>
   )

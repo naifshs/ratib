@@ -161,4 +161,31 @@ update ingest_tokens set revoked_at = now();
 set role service_role;
 select pg_temp.gives('bad_token', 'hash');
 select pg_temp.gives('bad_token', 'hash', pg_temp.msg('m9'));
+
+-- Renaming an account reaches the expenses paid with it
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into daily_expenses (date, amount, method) values ('2026-01-03', 9, 'Card');
+select public.rename_option('account', 'Card', 'Bank card', false);
+select pg_temp.affects($$select * from daily_expenses where method = 'Bank card'$$, 1);
+
+-- A reset deletes the user's own entries, and keeps the settings and the token
+set role anon;
+select pg_temp.fails('select public.reset_data()');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select public.reset_data();
+select pg_temp.affects('select * from budgets', 0);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.affects('select * from commitments', 2);
+select public.reset_data();
+do $$
+declare t text;
+begin
+  foreach t in array array['commitments', 'payments', 'sms_messages', 'daily_expenses', 'budgets', 'merchant_rules', 'list_options'] loop
+    perform pg_temp.affects(format('select * from public.%I', t), 0);
+  end loop;
+end $$;
+select pg_temp.affects('select * from settings', 1);
+select pg_temp.affects('select * from ingest_tokens', 1);
 select 'RLS tests passed' as result;

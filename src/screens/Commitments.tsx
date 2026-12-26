@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import CommitmentSheet from '../components/CommitmentSheet'
 import { CategoryIcon, Tile } from '../components/look'
 import { Heading, Money, Segments } from '../components/ui'
-import { cycleIndex, dueInCycle, progress, status, unpaidCycles, dueDate } from '../domain/cycle'
+import { cycleIndex, dueInCycle, lastDueDate, progress, status, unpaidCycles, dueDate, toISO } from '../domain/cycle'
 import { BUILT_IN, isActive } from '../domain/options'
 import { isBnpl } from '../domain/summary'
 import type { Commitment } from '../domain/types'
@@ -72,7 +72,8 @@ export default function Commitments() {
             </Heading>
           ) : <div className="h-4" />}
           <ul className="card py-1">
-            {[...list].sort((a, b) => next(a).localeCompare(next(b)) || a.name.localeCompare(b.name)).map((c) => (
+            {[...list].sort((a, b) => (view === 'archive' ? endOf(b, payday).localeCompare(endOf(a, payday)) : next(a).localeCompare(next(b)))
+              || a.name.localeCompare(b.name)).map((c) => (
               <li key={c.id}><Row c={c} tile={view === 'archive'} next={next(c)} onOpen={() => setOpen(c.id)} /></li>
             ))}
           </ul>
@@ -83,13 +84,16 @@ export default function Commitments() {
   )
 }
 
+/** When a commitment in the archive stopped */
+const endOf = (c: Commitment, payday: number) => (c.archivedAt ? toISO(new Date(c.archivedAt)) : lastDueDate(c, payday) ?? '')
+
 function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
   const { payments, today, settings: { payday } } = useStore()
   const p = progress(c, payments, today, payday)
   const st = status(c, today, payday)
-  const sub = tile ? t(c.archivedAt ? 'status.archived' : 'status.finished')
+  const sub = tile ? `${t(c.archivedAt ? 'status.archived' : 'status.finished')} · ${f.month(endOf(c, payday))}`
     : [
         st === 'not_started' ? t(c.installments === 1 ? 'list.payOn' : 'list.starts', { date: next.slice(0, 4) === today.slice(0, 4) ? f.date(next) : f.fullDate(next) })
           : next === '9999' ? t('list.settled') : t('list.next', { date: f.date(next) }),

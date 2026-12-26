@@ -12,14 +12,14 @@ export function usePay() {
         .map((d) => ({ commitmentId: d.commitment.id, cycleIndex: d.cycle, actualAmount: d.commitment.amount }))
       showToast({
         text: t('toast.paid', { name }),
-        undo: () => void unpay(paymentIds(entries)),
+        undo: () => unpay(paymentIds(entries)),
       })
-      void pay(entries)
+      pay(entries)
     },
     undo: (items: DueItem[]) => {
       const { unpay, showToast } = useStore.getState()
       showToast(null)
-      void unpay(items.flatMap((d) => (d.payment ? [d.payment.id] : [])))
+      unpay(items.flatMap((d) => (d.payment ? [d.payment.id] : [])))
     },
   }
 }

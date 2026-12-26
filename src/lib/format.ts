@@ -15,6 +15,7 @@ export function useFormat() {
     const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
     const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' })
     const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
+    const year = new Intl.DateTimeFormat(locale, { year: 'numeric' })
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
     const monthOnly = new Intl.DateTimeFormat(locale, { month: 'long' })
     const time = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -26,6 +27,7 @@ export function useFormat() {
       pct: (x: number) => pct.format(x),
       date: (iso: string) => date.format(parseISO(iso)),
       fullDate: (iso: string) => full.format(parseISO(iso)),
+      year: (iso: string) => year.format(parseISO(iso)),
       month: (iso: string) => month.format(parseISO(iso)),
       weekday: (iso: string) => weekday.format(parseISO(iso)),
       monthOnly: (iso: string) => monthOnly.format(parseISO(iso)),

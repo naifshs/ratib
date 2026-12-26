@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import BankSettings from '../components/BankSettings'
+import DataSettings from '../components/DataSettings'
 import ListSheet from '../components/ListSheet'
 import { Heading, Segments } from '../components/ui'
 import { isActive, listOptions, payGroups } from '../domain/options'
@@ -15,7 +16,7 @@ import { useStore } from '../store'
 export default function Settings() {
   const { t } = useTranslation()
   const f = useFormat()
-  const { settings, commitments, options, today, saveSettings } = useStore()
+  const { settings, commitments, options, today, waiting, saveSettings, forget } = useStore()
   const [salary, setSalary] = useState(String(settings.netSalary || ''))
   const [payday, setPayday] = useState(String(settings.payday))
   const [savings, setSavings] = useState(String(settings.savingsTargetPct))
@@ -29,6 +30,13 @@ export default function Settings() {
     if (s === null || d === null || p === null || !Number.isInteger(d) || d < 1 || d > 28 || p > 100) return setMessage('invalid')
     setMessage(null)
     if (await saveSettings({ ...settings, netSalary: s, payday: d, savingsTargetPct: p })) setMessage('saved')
+  }
+
+  async function signOut() {
+    if (waiting > 0 && !confirm(t('settings.signOutWaiting', { count: waiting, n: f.num(waiting) }))) return
+    const failed = (await supabase?.auth.signOut())?.error
+    if (failed) useStore.setState({ problem: 'offline' })
+    else await forget()
   }
 
   const choices = (kind: OptionKind) => kind === 'payGroup'
@@ -82,7 +90,9 @@ export default function Settings() {
           onChange={(digits) => void saveSettings({ ...settings, digits })} />
       </div>
 
-      <button className="btn mt-8 w-full text-warn" onClick={() => void supabase?.auth.signOut()}>{t('settings.signOut')}</button>
+      <DataSettings />
+
+      <button className="btn mt-6 w-full text-warn" onClick={() => void signOut()}>{t('settings.signOut')}</button>
     </>
   )
 }

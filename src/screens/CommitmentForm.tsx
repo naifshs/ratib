@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import ChipPicker from '../components/ChipPicker'
 import { More } from '../components/CommitmentSheet'
+import ExpenseForm from '../components/ExpenseForm'
 import { CategoryIcon } from '../components/look'
 import ListSheet from '../components/ListSheet'
 import { Money, Segments } from '../components/ui'
@@ -43,9 +44,9 @@ export default function CommitmentForm() {
   const [ongoing, setOngoing] = useState(existing ? existing.installments === null : true)
   const [when, setWhen] = useState<When | null>(existing ? 'date' : null)
   const [touched, setTouched] = useState({ spendType: !!existing, payGroup: !!existing, account: !!existing })
+  const [expense, setExpense] = useState(false)
   const [allCategories, setAllCategories] = useState(false)
   const [showMissing, setShowMissing] = useState(false)
-  const [busy, setBusy] = useState(false)
   // A message from the last screen would cover the buttons here.
   useEffect(() => showToast(null), [showToast])
   if (id && !existing) return <Navigate to="/commitments" replace />
@@ -99,17 +100,36 @@ export default function CommitmentForm() {
   } : null
   const joins = groups.find((g) => g.value === c.payGroup)
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
     if (!draft || missing.length) return setShowMissing(true)
-    setBusy(true)
     // Choosing a provider that has no group yet puts its other commitments in the new group.
     const joined = !bnpl && joins && !joins.exists ? joins.members.map((m) => ({ ...m, payGroup: joins.value })) : []
-    const ok = await saveCommitments([draft, ...joined])
-    setBusy(false)
-    if (!ok) return
+    saveCommitments([draft, ...joined])
     showToast({ text: t(existing ? 'toast.saved' : 'toast.added', { name }) })
     navigate(`/commitments?view=${bnpl ? 'bnpl' : 'fixed'}`)
+  }
+
+  const heading = (
+    <>
+      <h1 className="mb-4 px-1 text-2xl font-bold">{t(existing ? 'form.edit' : 'form.add')}</h1>
+      <Segments label={t('form.kind')} value={expense ? 'expense' : bnpl ? c.category : 'fixed'}
+        options={[['tabby', t('category.tabby')], ['tamara', t('category.tamara')], ['fixed', t('form.fixed')],
+          ...(existing ? [] : [['expense', t('spending.short')] as [string, string]])]}
+        onChange={(v) => {
+          setExpense(v === 'expense')
+          if (v === 'tabby' || v === 'tamara') setCategory(v)
+          else if (v === 'fixed' && bnpl) setCategory('bill')
+        }} />
+    </>
+  )
+  if (expense) {
+    return (
+      <div className="space-y-7 [--field:var(--color-card)] [&_.field]:bg-card">
+        {heading}
+        <ExpenseForm onDone={() => navigate('/spending')} />
+      </div>
+    )
   }
 
   const like = (x: Commitment) => x.category === c.category
@@ -150,10 +170,7 @@ export default function CommitmentForm() {
 
   return (
     <form onSubmit={submit} className="space-y-7 [&_.field]:bg-card" noValidate>
-      <h1 className="mb-4 px-1 text-2xl font-bold">{t(existing ? 'form.edit' : 'form.add')}</h1>
-      <Segments label={t('form.kind')} value={bnpl ? c.category : 'fixed'}
-        options={[['tabby', t('category.tabby')], ['tamara', t('category.tamara')], ['fixed', t('form.fixed')]]}
-        onChange={(v) => (v === 'fixed' ? !bnpl || setCategory('bill') : setCategory(v))} />
+      {heading}
 
       {!bnpl && (
         <div role="group" aria-label={t('form.category')} className="grid grid-cols-4 gap-2">
@@ -263,17 +280,18 @@ export default function CommitmentForm() {
           <p role="alert" className="px-1 text-warn">{t('form.missing', { fields: missing.join(t('comma')) })}</p>
         )}
         {existing && (
-          <button type="button" className="btn w-full text-warn" disabled={busy}
-            onClick={async () => {
+          <button type="button" className="btn w-full text-warn"
+            onClick={() => {
               if (!confirm(t('form.deleteConfirm', { name: existing.name }))) return
-              if (await deleteCommitment(existing.id)) navigate(`/commitments?view=${bnpl ? 'bnpl' : 'fixed'}`)
+              navigate(`/commitments?view=${bnpl ? 'bnpl' : 'fixed'}`)
+              deleteCommitment(existing.id)
             }}>
             {t('form.delete')}
           </button>
         )}
       </div>
       {/* Always in reach, just above the tab bar */}
-      <button className="btn-main sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 w-full shadow-[0_0_0_6px_var(--color-bg)] disabled:opacity-100" disabled={busy}>
+      <button className="btn-main sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 w-full shadow-[0_0_0_6px_var(--color-bg)]">
         {t(existing ? 'save' : 'form.addDo')}
       </button>
     </form>
