@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { INGEST_URL } from '../config'
+import { SHORTCUT_FILE } from '../config'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
 import { Heading, Sheet } from './ui'
@@ -77,7 +77,8 @@ export default function BankSettings() {
             <div className="space-y-5">
               <p className="text-warn">{t('bank.once')}</p>
               <CopyRow label={t('bank.token')} value={created} />
-              <CopyRow label={t('bank.url')} value={INGEST_URL} />
+              <a href={SHORTCUT_FILE} download className="btn-main">{t('bank.add')}</a>
+              <p className="text-sm text-muted">{t('bank.addHint')}</p>
               <a href={GUIDE} target="_blank" rel="noreferrer" className="btn-soft">{t('bank.guide')}</a>
             </div>
           )}

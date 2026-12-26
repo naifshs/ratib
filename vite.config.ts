@@ -13,7 +13,11 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // A file to download, not a page of the app
+        navigateFallbackDenylist: [/\.shortcut$/],
+      },
       manifest: {
         name: 'راتب', short_name: 'راتب', description: 'Salary-cycle budgeting',
         lang: 'ar', dir: 'rtl', start_url: base, scope: base, display: 'standalone',
