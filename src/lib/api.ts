@@ -1,4 +1,5 @@
 import { cycleIndex, cycleRange } from '../domain/cycle'
+import type { Salary } from '../domain/salary'
 import type {
   Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
 } from '../domain/types'
@@ -34,7 +35,7 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Ro
   }
 }
 
-const SETTINGS = 'payday, net_salary, savings_target_pct, language, digits, auto_confirm'
+const SETTINGS = 'payday, savings_target_pct, language, digits, auto_confirm'
 const MESSAGE = 'id, received_at, sender, redacted_text, kind, amount, currency, merchant, occurred_on, status'
 const EXPENSE = 'id, date, description, spend_type, amount, method, sms_id'
 /** Cycles of daily expenses kept on the device, besides the current one */
@@ -46,7 +47,8 @@ export async function loadAll(today: string, defaults: Settings) {
   const settings = row ? fromRow<Settings>(row) : defaults
   const since = cycleRange(cycleIndex(today, settings.payday) - PAST_CYCLES, settings.payday).start
   const messages = () => db().from('sms_messages').select(MESSAGE).order('received_at', { ascending: false }).order('id')
-  const [commitments, payments, budgets, expenses, options, rules, pending, handled, token] = await Promise.all([
+  const [salaries, commitments, payments, budgets, expenses, options, rules, pending, handled, token] = await Promise.all([
+    all<Salary>((a, b) => db().from('salaries').select('from_cycle, reason, basic, review, items').order('from_cycle').range(a, b)),
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount, sms_id')
       .order('id').range(a, b)),
@@ -59,7 +61,7 @@ export async function loadAll(today: string, defaults: Settings) {
     db().from('ingest_tokens').select('id, created_at, last_used_at').is('revoked_at', null)
       .order('created_at', { ascending: false }).limit(1).maybeSingle().then((r) => { const t = check(r); return t && fromRow<IngestToken>(t) }),
   ])
-  return { settings, commitments, payments, budgets, expenses, options, rules, messages: [...pending, ...handled], token }
+  return { settings, salaries, commitments, payments, budgets, expenses, options, rules, messages: [...pending, ...handled], token }
 }
 
 /** Everything, for a backup file */
@@ -74,6 +76,8 @@ export async function loadBackup(today: string, defaults: Settings) {
 
 const saveSettings = async (s: Settings) => void check(await db().from('settings').upsert(toRow(s)))
 
+const saveSalary = async (s: Salary) => void check(await db().from('salaries').upsert(toRow(s)))
+const deleteSalary = async (fromCycle: number) => void check(await db().from('salaries').delete().eq('from_cycle', fromCycle))
 const saveCommitments = async (c: Commitment[]) => void check(await db().from('commitments').upsert(c.map(toRow)))
 const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
 export const renameOption = async (kind: OptionKind, from: string, to: string, hideOld: boolean) =>
@@ -109,7 +113,7 @@ const saveBudget = async (b: Budget) => void check(await db().from('budgets').up
  * Their names and arguments are stored, so a renamed one would be dropped.
  */
 const CHANGES = {
-  saveSettings, saveCommitments, saveOptions, deleteCommitment, savePayments, deletePayments,
+  saveSettings, saveSalary, deleteSalary, saveCommitments, saveOptions, deleteCommitment, savePayments, deletePayments,
   confirmSms, reopenSms, ignoreSms, saveExpense, deleteExpense, saveBudget,
 }
 type Changes = typeof CHANGES

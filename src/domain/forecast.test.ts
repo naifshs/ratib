@@ -15,7 +15,7 @@ const A = make('A', { amount: 1000, installments: 60, firstDueDate: '2025-11-27'
 const B = make('B', { amount: 2000, installments: 36, firstDueDate: '2027-11-27' })
 const C = make('C', { amount: 500, installments: 60, firstDueDate: '2024-06-27' })
 const state = (o: Partial<MoneyState>): MoneyState => ({
-  settings: { payday: 27, netSalary: 5000 }, commitments: [], payments: [], budgets: [], expenses: [], ...o,
+  settings: { payday: 27 }, salaries: [{ fromCycle: 0, reason: 'first', basic: 5000, review: null, items: [] }], commitments: [], payments: [], budgets: [], expenses: [], ...o,
 })
 
 describe('forecast', () => {
@@ -29,7 +29,7 @@ describe('forecast', () => {
   it('is tight from exactly 90% of the salary', () => {
     const tight = (amount: number) => forecast(state({ commitments: [make('x', { amount })] }), TODAY, 1)[0]!.tight
     expect([tight(4499.99), tight(4500), tight(6000)]).toEqual([false, true, true])
-    expect(forecast(state({ settings: { payday: 27, netSalary: 0 }, commitments: [A] }), TODAY, 1)[0]!.tight).toBe(false)
+    expect(forecast(state({ salaries: [], commitments: [A] }), TODAY, 1)[0]!.tight).toBe(false)
   })
   it('lists when commitments start and end', () => {
     const list = (...c: Commitment[]) => upcomingChanges(c, TODAY, 27).map((x) => [x.commitment.id, x.cycle, x.delta])
@@ -66,7 +66,7 @@ describe('budgets', () => {
     const run = (amount: number, spent = 0) => savings(summarize(state({
       commitments: [make('s', { category: 'savings', amount: 200 }), make('r', { category: 'housing', amount })],
       expenses: spent ? [expense('1', 'gifts', spent)] : [],
-    }), at(TODAY), TODAY), 5000, 10)
+    }), at(TODAY), TODAY), 10)
     expect(run(4500)).toEqual({ target: 500, short: 0 })
     expect(run(4600)).toEqual({ target: 500, short: 100 })
     expect(run(4500, 50)).toEqual({ target: 500, short: 50 })

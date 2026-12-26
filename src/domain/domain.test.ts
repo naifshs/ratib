@@ -24,7 +24,7 @@ const B = make({ id: 'B', amount: 2000, installments: 36, firstDueDate: '2027-11
 const C = make({ id: 'C', amount: 500, installments: 60, firstDueDate: '2024-06-27' })
 
 const state = (o: Partial<MoneyState>): MoneyState => ({
-  settings: { payday: PAYDAY, netSalary: 10000 }, commitments: [], payments: [], budgets: [], expenses: [], ...o,
+  settings: { payday: PAYDAY }, salaries: [{ fromCycle: 0, reason: 'first', basic: 10000, review: null, items: [] }], commitments: [], payments: [], budgets: [], expenses: [], ...o,
 })
 
 describe('cycle', () => {

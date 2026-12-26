@@ -11,6 +11,7 @@ import Forecast from './screens/Forecast'
 import Home from './screens/Home'
 import Login from './screens/Login'
 import Messages from './screens/Messages'
+import Salary from './screens/Salary'
 import Settings from './screens/Settings'
 import Spending from './screens/Spending'
 import { useStore } from './store'
@@ -104,6 +105,7 @@ function Shell() {
           <Route path="/forecast" element={<Forecast />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/spending" element={<Spending />} />
+          <Route path="/salary" element={<Salary />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

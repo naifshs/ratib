@@ -29,7 +29,6 @@ export type Digits = 'latn' | 'arab'
 
 export interface Settings {
   payday: number
-  netSalary: number
   savingsTargetPct: number
   language: Language
   digits: Digits

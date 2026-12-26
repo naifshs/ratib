@@ -1,8 +1,13 @@
 import { cycleIndex, cycleRange, daysBetween, dueInCycle, salaryDate } from './cycle'
+import { round2 } from './round'
+import { netAt, type Salary } from './salary'
 import type { Budget, Commitment, DailyExpense, Payment, Settings } from './types'
 
+export { round2 }
+
 export interface MoneyState {
-  settings: Pick<Settings, 'payday' | 'netSalary'>
+  settings: Pick<Settings, 'payday'>
+  salaries: Salary[]
   commitments: Commitment[]
   payments: Payment[]
   budgets: Budget[]
@@ -12,8 +17,6 @@ export interface MoneyState {
 export const isBnpl = (c: Pick<Commitment, 'category'>) => c.category === 'tabby' || c.category === 'tamara'
 
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0)
-/** Halalas are the smallest unit; this drops floating point noise. */
-export const round2 = (x: number) => Math.round(x * 100) / 100
 
 export interface BudgetLine {
   spendType: string
@@ -29,7 +32,8 @@ export interface BudgetLine {
 }
 
 export function summarize(s: MoneyState, cycle: number, today: string) {
-  const { payday, netSalary } = s.settings
+  const { payday } = s.settings
+  const netSalary = netAt(s.salaries, cycle)
   const due = dueInCycle(s.commitments, s.payments, cycle, today, payday)
   const committed = round2(sum(due, (d) => d.amount))
 
@@ -55,7 +59,7 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const range = cycleRange(cycle, payday)
   const daysLeft = Math.max(1, daysBetween(today, salaryDate(cycle + 1, payday)))
   return {
-    due, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
+    netSalary, due, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
     budgets, others, spent: round2(sum(spent, (e) => e.amount)),
     dailyAllowance: round2((freeMoney - unbudgetedSpending) / daysLeft),
     committedPct: netSalary > 0 ? committed / netSalary : 0,
@@ -64,8 +68,8 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
 export type Summary = ReturnType<typeof summarize>
 
 /** What savings commitments and the money left over cover of the savings target. An indicator only: nothing is deducted. */
-export function savings(s: Summary, netSalary: number, targetPct: number) {
-  const target = round2((netSalary * targetPct) / 100)
+export function savings(s: Summary, targetPct: number) {
+  const target = round2((s.netSalary * targetPct) / 100)
   const kept = sum(s.due.filter((d) => d.commitment.category === 'savings'), (d) => d.amount) + s.freeMoney - s.unbudgetedSpending
   return { target, short: round2(Math.max(0, target - kept)) }
 }

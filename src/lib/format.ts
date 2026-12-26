@@ -2,6 +2,7 @@ import { parseISO } from 'date-fns'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BUILT_IN } from '../domain/options'
+import { daysInMonth, type SalaryItem } from '../domain/salary'
 import type { OptionKind } from '../domain/types'
 import { useStore } from '../store'
 
@@ -40,4 +41,13 @@ export function useFormat() {
             : value,
     }
   }, [language, digits, t])
+}
+
+/** How a salary item is counted, in words. Empty for a fixed amount. */
+export function useSalaryFormat() {
+  const { t } = useTranslation()
+  const f = useFormat()
+  return ({ kind, value }: Pick<SalaryItem, 'kind' | 'value'>, cycle: number) =>
+    kind === 'percent' ? t('salary.percentOf', { n: f.num(value) })
+      : kind === 'daily' ? t('salary.perDay', { amount: f.money(value), n: f.num(daysInMonth(cycle)) }) : ''
 }

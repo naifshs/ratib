@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toISO } from './domain/cycle'
 import { BUILT_IN, optionsToSave } from './domain/options'
+import type { Salary } from './domain/salary'
 import { autoSpendType, messageDate } from './domain/sms'
 import type {
   Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
@@ -9,11 +10,13 @@ import * as api from './lib/api'
 import { openDevice, type Device } from './lib/device'
 import { canRetry, createOutbox } from './lib/outbox'
 
-const DEFAULTS: Settings = { payday: 27, netSalary: 0, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false }
+const DEFAULTS: Settings = { payday: 27, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false }
 
 /** What the device keeps a copy of */
 export interface Data {
   settings: Settings
+  /** one for each update */
+  salaries: Salary[]
   commitments: Commitment[]
   payments: Payment[]
   budgets: Budget[]
@@ -57,6 +60,9 @@ interface Store extends Data {
   showToast: (t: Toast | null) => void
 
   // These show at once and are sent as soon as there is internet.
+  /** Adds an update or corrects one. `was` is the cycle a corrected one started in. */
+  saveSalary: (s: Salary, was?: number) => void
+  deleteSalary: (fromCycle: number) => void
   /** Also keeps any new list values it uses. */
   saveCommitments: (c: Commitment[]) => void
   deleteCommitment: (id: string) => void
@@ -90,7 +96,7 @@ interface Store extends Data {
 }
 export type Backup = Awaited<ReturnType<typeof api.loadBackup>>
 
-const EMPTY: Data = { settings: DEFAULTS, commitments: [], payments: [], budgets: [], expenses: [], options: [], rules: [], messages: [], token: null }
+const EMPTY: Data = { settings: DEFAULTS, salaries: [], commitments: [], payments: [], budgets: [], expenses: [], options: [], rules: [], messages: [], token: null }
 const FRESH = { ...EMPTY, status: 'idle', offline: false, waiting: 0, syncedAt: null, stored: true, problem: null, toast: null } as const
 const RETRY_MS = 30_000
 /** No answer for this long is shown as no connection, while the request goes on. */
@@ -203,7 +209,10 @@ export const useStore = create<Store>()((set, get) => {
       }
       if (saved?.copy) {
         const { data: d, syncedAt } = saved.copy
-        set({ ...EMPTY, ...d, settings: { ...DEFAULTS, ...d.settings }, syncedAt, status: 'ready' })
+        // Copies made before salaries had parts kept one net amount in the settings.
+        const { netSalary = 0, ...settings } = d.settings as Settings & { netSalary?: number }
+        const legacy: Salary[] = netSalary ? [{ fromCycle: 0, reason: 'first', basic: netSalary, review: null, items: [] }] : []
+        set({ ...EMPTY, ...d, salaries: d.salaries ?? legacy, settings: { ...DEFAULTS, ...settings }, syncedAt, status: 'ready' })
       }
       // Asks the browser not to clear the copy when space runs low
       void navigator.storage?.persist?.().catch(() => undefined)
@@ -249,6 +258,11 @@ export const useStore = create<Store>()((set, get) => {
     dismissProblem: () => set({ problem: null }),
     showToast: (toast) => set({ toast }),
 
+    saveSalary: (s, was = s.fromCycle) => commit(
+      { salaries: [...get().salaries.filter((x) => x.fromCycle !== was && x.fromCycle !== s.fromCycle), s] },
+      ...(was === s.fromCycle ? [] : [api.call('deleteSalary', was)]), api.call('saveSalary', s)),
+    deleteSalary: (fromCycle) => commit(
+      { salaries: get().salaries.filter((x) => x.fromCycle !== fromCycle) }, api.call('deleteSalary', fromCycle)),
     saveCommitments: (list) => {
       const { commitments, options } = get()
       const added = list.flatMap((c) => optionsToSave(c, options))

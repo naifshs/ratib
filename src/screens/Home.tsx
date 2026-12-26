@@ -1,4 +1,4 @@
-import { ChevronDown, MessageSquareText, PencilLine } from 'lucide-react'
+import { CalendarClock, ChevronDown, MessageSquareText, PencilLine } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -10,7 +10,8 @@ import { Tile } from '../components/look'
 import PayButton from '../components/PayButton'
 import SalarySplit from '../components/SalarySplit'
 import { Heading, Money } from '../components/ui'
-import { cycleIndex, daysBetween, missedItems, salaryDate, type DueItem } from '../domain/cycle'
+import { cycleIndex, cycleRange, daysBetween, missedItems, salaryDate, type DueItem } from '../domain/cycle'
+import { expectedChanges } from '../domain/salary'
 import { round2, savings, summarize } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { usePay } from '../lib/pay'
@@ -31,7 +32,7 @@ export default function Home() {
   const { t } = useTranslation()
   const f = useFormat()
   const state = useStore()
-  const { today, settings: { payday, netSalary, savingsTargetPct, language } } = state
+  const { today, settings: { payday, savingsTargetPct, language } } = state
   const [open, setOpen] = useState<string | null>(null)
   const [spending, setSpending] = useState(false)
   const cycle = cycleIndex(today, payday)
@@ -45,15 +46,16 @@ export default function Home() {
   const days = daysBetween(today, nextPay)
   const length = daysBetween(s.range.start, s.range.nextPayday)
   const short = s.freeMoney < 0
+  const expected = expectedChanges(state.salaries, today, payday)
 
   return (
     <>
       <h1 className="mb-4 px-1 text-2xl font-bold">{t('home.cycle', { month: f.monthOnly(s.range.start) })}</h1>
 
-      {netSalary === 0 && (
+      {s.netSalary === 0 && (
         <div className="card mb-3 p-5">
           <p className="text-warn">{t('home.setSalary')}</p>
-          <Link to="/settings" className="flex min-h-11 items-center font-semibold text-main">{t('home.openSettings')}</Link>
+          <Link to="/salary" className="flex min-h-11 items-center font-semibold text-main">{t('salary.add')}</Link>
         </div>
       )}
 
@@ -92,6 +94,17 @@ export default function Home() {
           <PencilLine size={18} aria-hidden />{t('spending.short')}
         </button>
       </section>
+
+      {expected.length > 0 && (
+        <Link to="/salary" className="card mt-3 flex min-h-16 items-center gap-3 px-5 py-3">
+          <CalendarClock size={22} strokeWidth={1.8} className="shrink-0 text-main" aria-hidden />
+          <span className="flex-1">
+            <span className="block font-semibold">{t('salary.expected', { month: f.monthOnly(cycleRange(Math.min(...expected.map((e) => e.cycle)), payday).start) })}</span>
+            <span className="block text-sm text-muted">{expected.map((e) => e.name ?? t('salary.basic')).join(t('comma'))}</span>
+          </span>
+          <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+        </Link>
+      )}
 
       {waiting > 0 && (
         <Link to="/messages" className="card mt-3 flex min-h-16 items-center gap-3 px-5">
@@ -139,11 +152,11 @@ export default function Home() {
         </details>
       )}
 
-      {netSalary > 0 && (
+      {s.netSalary > 0 && (
         <>
-          <Heading end={<Money value={netSalary} />}>{t('home.split')}</Heading>
+          <Heading end={<Link to="/salary" className="-my-3 inline-flex min-h-11 items-center font-semibold text-main"><Money value={s.netSalary} /></Link>}>{t('home.split')}</Heading>
           <SalarySplit due={s.due} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
-            savings={savings(s, netSalary, savingsTargetPct)} />
+            savings={savings(s, savingsTargetPct)} />
         </>
       )}
       {spending && <ExpenseSheet onClose={() => setSpending(false)} />}

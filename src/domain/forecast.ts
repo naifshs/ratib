@@ -9,8 +9,8 @@ export const FORECAST_CYCLES = 60
 export function forecast(s: MoneyState, today: string, count = FORECAST_CYCLES) {
   const now = cycleIndex(today, s.settings.payday)
   return Array.from({ length: count }, (_, i) => {
-    const { due, committed, cashAvailable, freeMoney, committedPct, range } = summarize(s, now + i, today)
-    return { cycle: now + i, start: range.start, due, committed, cashAvailable, freeMoney, committedPct, tight: committedPct >= TIGHT }
+    const { netSalary, due, committed, cashAvailable, freeMoney, committedPct, range } = summarize(s, now + i, today)
+    return { cycle: now + i, start: range.start, netSalary, due, committed, cashAvailable, freeMoney, committedPct, tight: committedPct >= TIGHT }
   })
 }
 export type ForecastCycle = ReturnType<typeof forecast>[number]

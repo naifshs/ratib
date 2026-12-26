@@ -18,7 +18,7 @@ const sms = (o: Partial<SmsMessage>): SmsMessage => ({
 const paid = (commitmentId: string, smsId: string | null = null) =>
   ({ id: `p-${commitmentId}`, commitmentId, cycleIndex: NOW, paidAt: TODAY, actualAmount: 100, smsId })
 const state = (commitments: Commitment[], o: Partial<MoneyState> = {}): MoneyState => ({
-  settings: { payday: 27, netSalary: 10000 }, commitments, payments: [], budgets: [], expenses: [], ...o,
+  settings: { payday: 27 }, salaries: [{ fromCycle: 0, reason: 'first', basic: 10000, review: null, items: [] }], commitments, payments: [], budgets: [], expenses: [], ...o,
 })
 const names = (m: SmsMessage, s: MoneyState) => matchMessage(m, s, TODAY).map((x) => `${x.name}${x.recorded ? ' (recorded)' : ''}:${x.score}`)
 

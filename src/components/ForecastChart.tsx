@@ -4,13 +4,13 @@ import { TIGHT, type ForecastCycle } from '../domain/forecast'
 import { useFormat } from '../lib/format'
 
 /** One bar for each cycle's commitments. Touch or arrow keys move along it, like a slider. */
-export default function ForecastChart({ cycles, salary, selected, onSelect }: {
-  cycles: ForecastCycle[]; salary: number; selected: number; onSelect: (index: number) => void
+export default function ForecastChart({ cycles, selected, onSelect }: {
+  cycles: ForecastCycle[]; selected: number; onSelect: (index: number) => void
 }) {
   const { t } = useTranslation()
   const f = useFormat()
   const plot = useRef<HTMLDivElement>(null)
-  const top = Math.max(salary, ...cycles.map((c) => c.committed)) * 1.04 || 1
+  const top = Math.max(...cycles.flatMap((c) => [c.netSalary, c.committed])) * 1.04 || 1
   const pct = (x: number) => `${(x / top) * 100}%`
   const move = (i: number) => onSelect(Math.min(cycles.length - 1, Math.max(0, i)))
 
@@ -27,11 +27,6 @@ export default function ForecastChart({ cycles, salary, selected, onSelect }: {
     e.preventDefault()
     move(to)
   }
-  const line = (value: number, label: string) => (
-    <div className="pointer-events-none absolute inset-x-0 border-t-[1.5px] border-dashed border-muted" style={{ bottom: pct(value) }}>
-      <span className="absolute end-0 bottom-0.5 rounded bg-card/85 px-1 text-xs text-muted">{label}</span>
-    </div>
-  )
   const current = cycles[selected]!
 
   return (
@@ -42,11 +37,17 @@ export default function ForecastChart({ cycles, salary, selected, onSelect }: {
         onPointerMove={(e) => { if (e.pointerType === 'mouse' || e.currentTarget.hasPointerCapture(e.pointerId)) point(e) }}
         onKeyDown={keys} className="relative flex h-44 cursor-pointer touch-pan-y items-stretch border-b border-muted/40">
         {cycles.map((c, i) => (
-          <div key={c.cycle} className={`flex flex-1 items-end justify-center ${i === selected ? 'bg-sunk' : ''}`}>
+          <div key={c.cycle} className={`relative flex flex-1 items-end justify-center ${i === selected ? 'bg-sunk' : ''}`}>
             <div className={`mx-px w-full max-w-6 rounded-t-xs ${c.tight ? 'bg-warn' : 'bg-bar'}`} style={{ height: pct(c.committed) }} />
+            {/* Together these make a line that steps when the salary changes. */}
+            {c.netSalary > 0 && <div className="absolute inset-x-0 border-t-[1.5px] border-muted" style={{ bottom: pct(c.netSalary) }} />}
           </div>
         ))}
-        {salary > 0 && line(salary, t('forecast.salaryLine', { amount: f.num(salary) }))}
+        {current.netSalary > 0 && (
+          <span className="pointer-events-none absolute end-0 mb-1 rounded bg-card/85 px-1 text-xs text-muted" style={{ bottom: pct(cycles.at(-1)!.netSalary) }}>
+            {t('forecast.salaryLine', { amount: f.num(current.netSalary) })}
+          </span>
+        )}
       </div>
       <div className="relative mt-1.5 h-5 text-xs text-muted" aria-hidden>
         {cycles.map((c, i) => c.start.slice(5, 7) === '01' && i < cycles.length - 5 && (

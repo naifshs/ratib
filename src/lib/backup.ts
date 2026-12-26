@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { cycleIndex, cycleRange, progress, status } from '../domain/cycle'
+import { itemAmount, netSalary } from '../domain/salary'
 import type { Backup } from '../store'
 import type { useFormat } from './format'
 
@@ -50,8 +51,20 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
       ...d.options.filter((o) => !o.hidden).map((o): Row => [t(`lists.${o.kind}`), option(o.kind, o.value), null]),
       ...d.rules.map((r): Row => [t('backup.rules'), r.merchantPattern, option('spendType', r.spendType)]),
     ]],
+    [t('salary.title'), [
+      head('salary.starts', 'salary.why', 'form.name', 'salary.how', 'salary.valueOf', 'form.amount'),
+      ...d.salaries.flatMap((s): Row[] => {
+        const row = (name: string, kind: string, value: number, amount: number): Row =>
+          [day(cycleRange(s.fromCycle, payday).start), t(`salary.reason.${s.reason}`), name, kind, value, amount]
+        return [
+          row(t('salary.basic'), t('salary.kind.fixed'), s.basic, s.basic),
+          ...s.items.map((i) => row(i.name, t(`salary.kind.${i.kind}`), i.value, itemAmount(i, s.basic, s.fromCycle))),
+          row(t('salary.net'), '', netSalary(s, s.fromCycle), netSalary(s, s.fromCycle)),
+        ]
+      }),
+    ]],
     [t('tabs.settings'), [
-      [t('settings.salary'), d.settings.netSalary], [t('settings.payday'), payday], [t('settings.savings'), d.settings.savingsTargetPct],
+      [t('settings.payday'), payday], [t('settings.savings'), d.settings.savingsTargetPct],
       [t('backup.madeOn'), day(today)], [t('home.cycle', { month: '' }).trim(), day(cycleRange(cycleIndex(today, payday), payday).start)],
     ]],
   ]

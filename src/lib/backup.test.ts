@@ -10,8 +10,9 @@ const commitment = {
   account: '', payGroup: '', notes: '=1+1', archivedAt: null, createdAt: '2026-11-28T09:00:00',
 } as const
 const data: Backup = {
-  settings: { payday: 27, netSalary: 5000, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false },
+  settings: { payday: 27, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false },
   // The same name twice: the ID keeps their payments apart
+  salaries: [{ fromCycle: 24323, reason: 'first', basic: 5000, review: null, items: [{ name: 'Pension', kind: 'percent', value: 9, deduction: true, review: null }] }],
   commitments: [{ ...commitment, id: 'c1', name: 'قرض', category: 'loan' }, { ...commitment, id: 'c2', name: 'قرض', category: 'loan', installments: null }],
   payments: [{ id: 'p1', commitmentId: 'c1', cycleIndex: 2026 * 12 + 11, paidAt: '2026-11-28', actualAmount: 990, smsId: null }],
   budgets: [{ spendType: 'fuel', monthlyAmount: 300 }],
@@ -25,7 +26,7 @@ it('writes an Excel file that reads back with the same values', async () => {
   const file = await backupFile(backupSheets(data, '2026-11-28', t, (_, v) => v), '2026-11-28', true)
   expect(file.name).toBe('ratib-2026-11-28.xlsx')
   const book = read(await file.arrayBuffer())
-  expect(book.SheetNames).toHaveLength(7)
+  expect(book.SheetNames).toHaveLength(8)
   expect(book.Workbook?.Views?.[0]?.RTL).toBe(true)
   const rows = (i: number) => utils.sheet_to_json<unknown[]>(book.Sheets[book.SheetNames[i]!]!, { header: 1, raw: false, dateNF: 'yyyy-mm-dd' })
   expect(rows(0)).toHaveLength(3)
@@ -36,4 +37,7 @@ it('writes an Excel file that reads back with the same values', async () => {
   expect(rows(1)[1]).toEqual(['قرض', '2026-11-27', '2026-11-28', '990', 'c1'])
   expect(rows(2)[1]).toEqual(['2026-01-31', 'قهوة', 'restaurants', '12.75', 'بطاقة', 'backup yes'])
   expect(rows(5)).toHaveLength(2)
+  expect(rows(6).slice(1).map((r) => [r[0], r[2], r[5]])).toEqual([
+    ['2026-11-27', 'salary basic', '5000'], ['2026-11-27', 'Pension', '-450'], ['2026-11-27', 'salary net', '4550'],
+  ])
 })

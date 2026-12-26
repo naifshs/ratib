@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import ForecastChart from '../components/ForecastChart'
 import { Tile } from '../components/look'
 import { Heading, Money, Sheet } from '../components/ui'
-import { cycleRange } from '../domain/cycle'
+import { cycleIndex, cycleRange } from '../domain/cycle'
 import { forecast, TIGHT, upcomingChanges, type ForecastCycle } from '../domain/forecast'
+import { difference } from '../domain/salary'
 import { round2 } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
@@ -15,10 +16,10 @@ const FIRST_CHANGES = 5
 export default function Forecast() {
   const { t } = useTranslation()
   const f = useFormat()
-  const { settings, commitments, payments, budgets, expenses, today } = useStore()
-  const { payday, netSalary } = settings
-  const cycles = useMemo(() => forecast({ settings, commitments, payments, budgets, expenses }, today),
-    [settings, commitments, payments, budgets, expenses, today])
+  const { settings, salaries, commitments, payments, budgets, expenses, today } = useStore()
+  const { payday } = settings
+  const cycles = useMemo(() => forecast({ settings, salaries, commitments, payments, budgets, expenses }, today),
+    [settings, salaries, commitments, payments, budgets, expenses, today])
   const [selected, setSelected] = useState(0)
   const [open, setOpen] = useState<ForecastCycle | null>(null)
   const [allChanges, setAllChanges] = useState(false)
@@ -27,7 +28,11 @@ export default function Forecast() {
   const years = [...new Set(cycles.map((c) => c.start.slice(0, 4)))]
 
   const changes = upcomingChanges(commitments, today, payday)
-  const months = [...new Set(changes.map((c) => c.cycle))].map((cycle) => ({ cycle, list: changes.filter((c) => c.cycle === cycle) }))
+  const now = cycleIndex(today, payday)
+  const raises = salaries.filter((s) => s.fromCycle > now && s.fromCycle < now + cycles.length).map((s) => ({ cycle: s.fromCycle, delta: difference(salaries, s) ?? 0 }))
+  const months = [...new Set([...raises, ...changes].map((c) => c.cycle))].sort((a, b) => a - b).map((cycle) => ({
+    cycle, raise: raises.find((r) => r.cycle === cycle)?.delta, list: changes.filter((c) => c.cycle === cycle),
+  }))
 
   return (
     <>
@@ -43,13 +48,13 @@ export default function Forecast() {
           <div className="text-end">
             <p className="text-sm text-muted">{t('forecast.committed')}</p>
             <p className="mt-1 text-lg font-semibold"><Money value={at.committed} /></p>
-            {netSalary > 0 && <p className={`text-sm ${at.tight ? 'text-warn' : 'text-muted'}`}>{t('forecast.ofSalary', { pct: f.pct(at.committedPct) })}</p>}
+            {at.netSalary > 0 && <p className={`text-sm ${at.tight ? 'text-warn' : 'text-muted'}`}>{t('forecast.ofSalary', { pct: f.pct(at.committedPct) })}</p>}
           </div>
         </div>
-        <div className="mt-5"><ForecastChart cycles={cycles} salary={netSalary} selected={selected} onSelect={setSelected} /></div>
+        <div className="mt-5"><ForecastChart cycles={cycles} selected={selected} onSelect={setSelected} /></div>
         <button type="button" className="btn-soft mt-4 w-full" onClick={() => setOpen(at)}>{t('forecast.details', { month: f.month(at.start) })}</button>
       </section>
-      {netSalary > 0 && (
+      {salaries.length > 0 && (
         <p className={`mt-3 px-1 ${tight.length ? 'text-warn' : 'text-muted'}`}>
           {tight.length
             ? t('forecast.tightCount', { count: tight.length, n: f.num(tight.length), pct: f.pct(TIGHT), month: f.month(tight[0]!.start) })
@@ -61,9 +66,16 @@ export default function Forecast() {
       {months.length === 0 && <p className="card p-5 text-muted">{t('forecast.noChanges')}</p>}
       {months.length > 0 && (
         <ul className="card py-2">
-          {(allChanges ? months : months.slice(0, FIRST_CHANGES)).map(({ cycle, list }) => (
+          {(allChanges ? months : months.slice(0, FIRST_CHANGES)).map(({ cycle, raise, list }) => (
             <li key={cycle} className="border-b border-line px-5 py-3 last:border-0">
               <p className="text-sm text-muted">{f.month(cycleRange(cycle, payday).start)}</p>
+              {!!raise && (
+                <p className="mt-1.5 flex items-center gap-3 font-semibold">
+                  {raise > 0 ? <TrendingUp size={18} className="shrink-0 text-main" aria-hidden /> : <TrendingDown size={18} className="shrink-0 text-warn" aria-hidden />}
+                  <span className="flex-1">{t('salary.title')}</span>
+                  <span>{t(raise > 0 ? 'forecast.up' : 'forecast.down', { amount: f.money(Math.abs(raise)) })}</span>
+                </p>
+              )}
               {list.map(({ commitment: c, delta }) => {
                 const Icon = delta > 0 ? TrendingUp : TrendingDown
                 return (
@@ -128,9 +140,8 @@ export default function Forecast() {
 function CycleSheet({ at, onClose }: { at: ForecastCycle; onClose: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const netSalary = useStore((s) => s.settings.netSalary)
   const rows: [string, number][] = [
-    [t('settings.salary'), netSalary], [t('forecast.committed'), at.committed], [t('split.budget'), at.cashAvailable], [t('home.free'), at.freeMoney],
+    [t('settings.salary'), at.netSalary], [t('forecast.committed'), at.committed], [t('split.budget'), at.cashAvailable], [t('home.free'), at.freeMoney],
   ]
   return (
     <Sheet title={t('home.cycle', { month: f.month(at.start) })} onClose={onClose}>
