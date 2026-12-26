@@ -1,0 +1,63 @@
+import { cycleIndex, cycleRange } from '../domain/cycle'
+import type { Budget, Commitment, DailyExpense, Payment, Settings } from '../domain/types'
+import { supabase } from './supabase'
+
+type Row = Record<string, unknown>
+const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+const mapKeys = (o: object, f: (k: string) => string) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [f(k), v]))
+const fromRow = <T>(r: Row) => mapKeys(r, camel) as T
+const toRow = (o: object): Row => mapKeys(o, snake)
+
+const db = () => {
+  if (!supabase) throw new Error('Supabase is not configured')
+  return supabase
+}
+
+function check<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message)
+  return r.data
+}
+
+/** The API returns at most 1000 rows at a time. */
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message: string } | null }>) {
+  const size = 1000
+  const out: T[] = []
+  for (let from = 0; ; from += size) {
+    const rows = check(await page(from, from + size - 1)) ?? []
+    out.push(...rows.map((r) => fromRow<T>(r)))
+    if (rows.length < size) return out
+  }
+}
+
+const SETTINGS = 'payday, net_salary, savings_target_pct, language, digits'
+const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, account, pay_group, notes, archived_at'
+
+export async function loadAll(today: string, defaults: Settings) {
+  const row = check(await db().from('settings').select(SETTINGS).maybeSingle())
+  const settings = row ? fromRow<Settings>(row) : defaults
+  const cycle = cycleIndex(today, settings.payday)
+  const since = cycleRange(cycle, settings.payday).start
+  const [commitments, payments, budgets, expenses] = await Promise.all([
+    all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
+    all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount')
+      .gte('cycle_index', cycle).order('id').range(a, b)),
+    all<Budget>((a, b) => db().from('budgets').select('spend_type, monthly_amount').order('spend_type').range(a, b)),
+    all<DailyExpense>((a, b) => db().from('daily_expenses').select('id, date, description, spend_type, amount, method, sms_id')
+      .gte('date', since).order('id').range(a, b)),
+  ])
+  return { settings, commitments, payments, budgets, expenses }
+}
+
+export async function saveSettings(s: Settings, paydayChanged: boolean) {
+  // Also moves recorded payments whose due date lands in another cycle.
+  if (paydayChanged) check(await db().rpc('set_payday', { new_payday: s.payday }))
+  check(await db().from('settings').upsert(toRow(s)))
+}
+
+export const saveCommitment = async (c: Commitment) => void check(await db().from('commitments').upsert(toRow(c)))
+export const deleteCommitment = async (id: string) => void check(await db().from('commitments').delete().eq('id', id))
+export const savePayments = async (p: Payment[]) =>
+  void check(await db().from('payments').upsert(p.map(toRow), { onConflict: 'commitment_id,cycle_index' }))
+export const deletePayments = async (ids: string[]) => void check(await db().from('payments').delete().in('id', ids))

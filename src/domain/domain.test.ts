@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import {
+  cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, progress, status, unpaidCycles,
+} from './cycle'
+import { overlapsBudget, summarize, type MoneyState } from './summary'
+import type { Commitment, Payment } from './types'
+
+// Fictional data only.
+const PAYDAY = 27
+const TODAY = '2026-11-28'
+const NOW = cycleIndex(TODAY, PAYDAY)
+const at = (date: string) => cycleIndex(date, PAYDAY)
+
+const make = (o: Partial<Commitment>): Commitment => ({
+  id: 'x', name: 'x', category: 'loan', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100,
+  installments: null, firstDueDate: '2026-01-27', autoDebit: false, account: '', payGroup: '', notes: '',
+  archivedAt: null, ...o,
+})
+const pay = (commitmentId: string, cycle: number, actualAmount: number): Payment =>
+  ({ id: `${commitmentId}-${cycle}`, commitmentId, cycleIndex: cycle, paidAt: TODAY, actualAmount })
+
+const A = make({ id: 'A', amount: 1000, installments: 60, firstDueDate: '2025-11-27' })
+const B = make({ id: 'B', amount: 2000, installments: 36, firstDueDate: '2027-11-27' })
+const C = make({ id: 'C', amount: 500, installments: 60, firstDueDate: '2024-06-27' })
+
+const state = (o: Partial<MoneyState>): MoneyState => ({
+  settings: { payday: PAYDAY, netSalary: 10000 }, commitments: [], payments: [], budgets: [], expenses: [], ...o,
+})
+
+describe('cycle', () => {
+  it('changes on payday, not on the first of the month', () => {
+    expect(at('2026-11-26')).toBe(at('2026-10-27'))
+    expect(at('2026-11-27')).toBe(at('2026-11-26') + 1)
+    expect(at('2027-01-05')).toBe(at('2026-12-27'))
+  })
+  it('gives the date range, also across a year end', () => {
+    expect(cycleRange(NOW, PAYDAY)).toEqual({ start: '2026-11-27', end: '2026-12-26', nextPayday: '2026-12-27' })
+    expect(cycleRange(NOW + 1, PAYDAY)).toEqual({ start: '2026-12-27', end: '2027-01-26', nextPayday: '2027-01-27' })
+  })
+})
+
+describe('commitments', () => {
+  it('Loan A: last payment, and 47 left after paying this cycle', () => {
+    expect(lastDueDate(A, PAYDAY)).toBe('2030-10-27')
+    expect(progress(A, [], TODAY, PAYDAY)?.remaining).toBe(48)
+    expect(progress(A, [pay('A', NOW, 1000)], TODAY, PAYDAY))
+      .toEqual({ total: 60, done: 13, remaining: 47, remainingAmount: 47000 })
+  })
+  it('Loan B has not started', () => {
+    expect(status(B, TODAY, PAYDAY)).toBe('not_started')
+    expect(progress(B, [], TODAY, PAYDAY)?.remaining).toBe(36)
+  })
+  it('Loan C: last payment', () => {
+    expect(lastDueDate(C, PAYDAY)).toBe('2029-05-27')
+    expect(status(C, '2029-06-01', PAYDAY)).toBe('last_payment')
+    expect(status(C, '2029-06-27', PAYDAY)).toBe('finished')
+  })
+  it('one-time purchase from the previous cycle is finished', () => {
+    const p = make({ frequency: 'one_time', installments: 1, firstDueDate: '2026-11-09' })
+    expect(status(p, TODAY, PAYDAY)).toBe('finished')
+    expect(isDue(p, NOW - 1, PAYDAY)).toBe(true)
+    expect(isDue(p, NOW, PAYDAY)).toBe(false)
+  })
+  it('annual is due only in cycles that contain March 1', () => {
+    const y = make({ frequency: 'annual', amount: 2400, firstDueDate: '2026-03-01' })
+    for (let c = NOW - 24; c < NOW + 60; c++) {
+      const { start, end } = cycleRange(c, PAYDAY)
+      const march1 = `${end.slice(0, 4)}-03-01`
+      expect(isDue(y, c, PAYDAY)).toBe(start <= march1 && march1 <= end && march1 >= '2026-03-01')
+    }
+  })
+  it('keeps the due day through short months', () => {
+    const m = make({ firstDueDate: '2027-01-31' })
+    const c0 = at('2027-01-31')
+    expect([0, 1, 2].map((k) => dueDate(m, c0 + k, PAYDAY))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31'])
+  })
+  it('prepaid cycles are skipped', () => {
+    expect(unpaidCycles(A, [pay('A', NOW, 1000), pay('A', NOW + 2, 1000)], TODAY, PAYDAY, 2)).toEqual([NOW + 1, NOW + 3])
+  })
+})
+
+describe('paid and overdue', () => {
+  const one = (c: Commitment, payments: Payment[] = []) => dueInCycle([c], payments, NOW, TODAY, PAYDAY)[0]!
+  it('unpaid and past its date is overdue; due today is not', () => {
+    expect(one(A)).toMatchObject({ paid: false, overdue: true })
+    expect(one({ ...A, firstDueDate: '2025-11-28' })).toMatchObject({ paid: false, overdue: false })
+  })
+  it('auto-debit counts as paid from its due date', () => {
+    expect(one({ ...A, autoDebit: true })).toMatchObject({ paid: true, autoPaid: true, overdue: false })
+    expect(one({ ...A, autoDebit: true, firstDueDate: '2025-12-05' }).paid).toBe(false)
+  })
+  it('archived is no longer due, but a recorded payment stays counted', () => {
+    const z = { ...A, archivedAt: TODAY }
+    expect(dueInCycle([z], [], NOW, TODAY, PAYDAY)).toHaveLength(0)
+    expect(dueInCycle([z], [pay('A', NOW, 1000)], NOW, TODAY, PAYDAY)).toHaveLength(1)
+  })
+})
+
+describe('money', () => {
+  it('A+B+C rise by exactly 2000 from the Oct-2027 to the Nov-2027 cycle', () => {
+    const s = state({ commitments: [A, B, C] })
+    const oct = summarize(s, at('2027-10-27'), TODAY).committed
+    const nov = summarize(s, at('2027-11-27'), TODAY).committed
+    expect(oct).toBe(1500)
+    expect(nov - oct).toBe(2000)
+  })
+  it('takes Tabby/Tamara out of the matching budget, never below zero', () => {
+    const tabby = make({ id: 'T', category: 'tabby', spendType: 'shopping', amount: 300, installments: 4, firstDueDate: '2026-11-30' })
+    const budgets = [{ spendType: 'shopping', monthlyAmount: 500 }, { spendType: 'fuel', monthlyAmount: 400 }]
+    const r = summarize(state({ commitments: [tabby], budgets }), NOW, TODAY)
+    expect(r).toMatchObject({ committed: 300, cashAvailable: 600, freeMoney: 9100 })
+    const big = summarize(state({ commitments: [{ ...tabby, amount: 900 }], budgets }), NOW, TODAY)
+    expect(big).toMatchObject({ cashAvailable: 400, freeMoney: 8700 })
+  })
+  it('uses the actual amount once paid', () => {
+    const s = state({ commitments: [A], payments: [pay('A', NOW, 950.5)] })
+    expect(summarize(s, NOW, TODAY).freeMoney).toBe(9049.5)
+  })
+  it('daily allowance subtracts only unbudgeted spending in this cycle; refunds reduce it', () => {
+    const e = (id: string, date: string, spendType: string, amount: number) =>
+      ({ id, date, spendType, amount, description: '', method: '', smsId: null })
+    const r = summarize(state({
+      budgets: [{ spendType: 'fuel', monthlyAmount: 1300 }],
+      expenses: [e('1', TODAY, 'gifts', 350), e('2', TODAY, 'gifts', -350), e('3', TODAY, 'fuel', 80), e('4', '2026-11-20', 'gifts', 99)],
+    }), NOW, TODAY)
+    expect(r).toMatchObject({ freeMoney: 8700, unbudgetedSpending: 0, daysLeft: 29, dailyAllowance: 300 })
+  })
+  it('flags a commitment that is also a budget, except Tabby/Tamara', () => {
+    const budgets = [{ spendType: 'fuel', monthlyAmount: 400 }]
+    expect(overlapsBudget({ category: 'bill', spendType: 'fuel' }, budgets)).toBe(true)
+    expect(overlapsBudget({ category: 'tabby', spendType: 'fuel' }, budgets)).toBe(false)
+  })
+})

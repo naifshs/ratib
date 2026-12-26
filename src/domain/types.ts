@@ -1,0 +1,69 @@
+export const CATEGORIES = [
+  'savings', 'family', 'loan', 'housing', 'bill', 'subscription',
+  'installment_purchase', 'tabby', 'tamara', 'other',
+] as const
+export type Category = (typeof CATEGORIES)[number]
+
+export const FREQUENCIES = ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'annual', 'one_time'] as const
+export type Frequency = (typeof FREQUENCIES)[number]
+
+/** Suggested spend types. Any other text is allowed and is shown as written. */
+export const SPEND_TYPES = [
+  'groceries', 'restaurants', 'fuel', 'transport', 'housing', 'utilities', 'telecom', 'health',
+  'education', 'shopping', 'entertainment', 'travel', 'family', 'personal', 'savings', 'loan', 'other',
+] as const
+
+export type Language = 'ar' | 'en'
+export type Digits = 'latn' | 'arab'
+
+export interface Settings {
+  payday: number
+  netSalary: number
+  savingsTargetPct: number
+  language: Language
+  digits: Digits
+}
+
+export interface Commitment {
+  id: string
+  name: string
+  category: Category
+  provider: string
+  spendType: string
+  frequency: Frequency
+  amount: number
+  /** null = ongoing */
+  installments: number | null
+  /** yyyy-MM-dd, the date the first installment is actually paid */
+  firstDueDate: string
+  autoDebit: boolean
+  account: string
+  /** commitments sharing a payGroup are paid together; '' = on its own */
+  payGroup: string
+  notes: string
+  archivedAt: string | null
+}
+
+export interface Payment {
+  id: string
+  commitmentId: string
+  cycleIndex: number
+  paidAt: string
+  actualAmount: number
+}
+
+export interface DailyExpense {
+  id: string
+  date: string
+  description: string
+  spendType: string
+  /** negative = refund */
+  amount: number
+  method: string
+  smsId: string | null
+}
+
+export interface Budget {
+  spendType: string
+  monthlyAmount: number
+}

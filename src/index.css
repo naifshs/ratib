@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-700.css';
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #12213a;
+  --color-teal: #0f766e;
+  --color-orange: #f2a65a;
+  --color-warn: #b4471e;
+  --color-bg: #f4f6f9;
+  --color-card: #ffffff;
+  --color-muted: #5b6678;
+  --color-line: #e4e8ee;
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; }
+  button, a, input, select, textarea { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-card; }
+  /* 16px text stops iOS from zooming into the field */
+  .field { @apply block min-h-12 w-full rounded-xl border border-line bg-card px-3 text-base text-ink; }
+  .btn, .btn-main, .btn-soft { @apply flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 font-semibold disabled:opacity-50; }
+  .btn-main { @apply bg-teal text-white; }
+  .btn-soft { @apply border border-line bg-card text-ink; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
