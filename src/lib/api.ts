@@ -32,7 +32,7 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Ro
 }
 
 const SETTINGS = 'payday, net_salary, savings_target_pct, language, digits'
-const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, account, pay_group, notes, archived_at'
+const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, account, pay_group, notes, archived_at, created_at'
 
 export async function loadAll(today: string, defaults: Settings) {
   const row = check(await db().from('settings').select(SETTINGS).maybeSingle())
@@ -42,7 +42,7 @@ export async function loadAll(today: string, defaults: Settings) {
   const [commitments, payments, budgets, expenses] = await Promise.all([
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount')
-      .gte('cycle_index', cycle).order('id').range(a, b)),
+      .order('id').range(a, b)),
     all<Budget>((a, b) => db().from('budgets').select('spend_type, monthly_amount').order('spend_type').range(a, b)),
     all<DailyExpense>((a, b) => db().from('daily_expenses').select('id, date, description, spend_type, amount, method, sms_id')
       .gte('date', since).order('id').range(a, b)),

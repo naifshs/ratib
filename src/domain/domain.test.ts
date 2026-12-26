@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, progress, status, unpaidCycles,
+  cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, missedItems, progress, status, unpaidCycles,
 } from './cycle'
 import { overlapsBudget, summarize, type MoneyState } from './summary'
 import type { Commitment, Payment } from './types'
@@ -14,7 +14,7 @@ const at = (date: string) => cycleIndex(date, PAYDAY)
 const make = (o: Partial<Commitment>): Commitment => ({
   id: 'x', name: 'x', category: 'loan', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100,
   installments: null, firstDueDate: '2026-01-27', autoDebit: false, account: '', payGroup: '', notes: '',
-  archivedAt: null, ...o,
+  archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const pay = (commitmentId: string, cycle: number, actualAmount: number): Payment =>
   ({ id: `${commitmentId}-${cycle}`, commitmentId, cycleIndex: cycle, paidAt: TODAY, actualAmount })
@@ -96,6 +96,30 @@ describe('paid and overdue', () => {
   })
 })
 
+describe('missed in earlier cycles', () => {
+  const later = '2027-01-28'
+  const missed = (c: Partial<Commitment>, payments: Payment[] = [], today = later) =>
+    missedItems([{ ...A, ...c }], payments, today, PAYDAY).map((d) => d.cycle)
+  it('lists unpaid cycles since the commitment was added, not older ones', () => {
+    expect(missed({})).toEqual([NOW, NOW + 1])
+    expect(missed({}, [pay('A', NOW, 1000)])).toEqual([NOW + 1])
+    expect(missed({}, [], TODAY)).toEqual([])
+  })
+  it('keeps an unpaid one-time purchase after it finishes', () => {
+    expect(missed({ frequency: 'one_time', installments: 1, firstDueDate: '2026-12-09' })).toEqual([NOW])
+  })
+  it('ignores auto-debit, archived and zero amounts', () => {
+    expect(missed({ autoDebit: true })).toEqual([])
+    expect(missed({ archivedAt: TODAY })).toEqual([])
+    expect(missed({ amount: 0 })).toEqual([])
+  })
+  it('keeps one paid today so it can be undone, and counts the rest as remaining', () => {
+    const p = { ...pay('A', NOW, 1000), paidAt: later }
+    expect(missed({}, [p])).toEqual([NOW, NOW + 1])
+    expect(progress(A, [p], later, PAYDAY)?.remaining).toBe(47)
+  })
+})
+
 describe('money', () => {
   it('A+B+C rise by exactly 2000 from the Oct-2027 to the Nov-2027 cycle', () => {
     const s = state({ commitments: [A, B, C] })
@@ -131,6 +155,18 @@ describe('money', () => {
       expenses: [{ id: '1', date: TODAY, spendType: 'restaurants', amount: 290, description: '', method: '', smsId: null }],
     }), NOW, TODAY)
     expect(r.unbudgetedSpending).toBe(290)
+  })
+  it('takes only the part above a budget out of free money', () => {
+    const e = (id: string, amount: number) =>
+      ({ id, date: TODAY, spendType: 'groceries', amount, description: '', method: '', smsId: null })
+    const budgets = [{ spendType: 'groceries', monthlyAmount: 1000 }]
+    const run = (o: Partial<MoneyState>) => summarize(state({ budgets, ...o }), NOW, TODAY).unbudgetedSpending
+    expect(run({ expenses: [e('1', 900)] })).toBe(0)
+    expect(run({ expenses: [e('1', 900), e('2', 300)] })).toBe(200)
+    expect(run({ expenses: [e('1', 900), e('2', 300), e('3', -300)] })).toBe(0)
+    // Tabby already used 400 of the budget
+    const tabby = make({ category: 'tabby', spendType: 'groceries', amount: 400, firstDueDate: '2026-11-30' })
+    expect(run({ commitments: [tabby], expenses: [e('1', 900)] })).toBe(300)
   })
   it('flags a commitment that is also a budget, except Tabby/Tamara', () => {
     const budgets = [{ spendType: 'fuel', monthlyAmount: 400 }]

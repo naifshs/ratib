@@ -18,7 +18,8 @@
     "free": "Free money", "perDay": "per day until payday", "daysToPayday_zero": "Payday is today",
     "daysToPayday_one": "{{n}} day to payday", "daysToPayday_other": "{{n}} days to payday",
     "salary": "Net salary", "commitments": "Commitments", "budgets": "Budgets after Tabby and Tamara",
-    "unbudgeted": "Spending outside budgets", "committedPct": "{{pct}} of salary committed",
+    "unbudgeted": "Spending outside or over budgets",
+    "missed": "Overdue from earlier cycles", "missedHint": "Not taken out of this cycle’s free money.", "committedPct": "{{pct}} of salary committed",
     "due": "Due this cycle", "paidOf": "{{paid}} of {{total}} paid", "nothingDue": "Nothing is due this cycle.",
     "setSalary": "Enter your net salary in Settings to see correct numbers.", "openSettings": "Open Settings",
     "payAll": "Pay all", "undoAll": "Undo all"

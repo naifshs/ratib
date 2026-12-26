@@ -11,6 +11,7 @@ import { useStore } from '../store'
 const blank = (today: string): Commitment => ({
   id: crypto.randomUUID(), name: '', category: 'bill', provider: '', spendType: 'other', frequency: 'monthly',
   amount: 0, installments: null, firstDueDate: today, autoDebit: false, account: '', payGroup: '', notes: '', archivedAt: null,
+  createdAt: new Date().toISOString(),
 })
 
 export default function CommitmentForm() {

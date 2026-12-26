@@ -42,6 +42,8 @@ export interface Commitment {
   payGroup: string
   notes: string
   archivedAt: string | null
+  /** When it was added to the app. Earlier cycles have no records and count as settled. */
+  createdAt: string
 }
 
 export interface Payment {

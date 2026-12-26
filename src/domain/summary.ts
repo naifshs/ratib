@@ -21,18 +21,22 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const committed = round2(sum(due, (d) => d.amount))
 
   // Tabby/Tamara installments come out of the budget of the same spend type.
-  const cashAvailable = round2(sum(s.budgets, (b) => {
+  const budgetCash = (b: Budget) => {
     const bnpl = sum(due.filter((d) => isBnpl(d.commitment) && d.commitment.spendType === b.spendType), (d) => d.amount)
     return Math.max(0, b.monthlyAmount - bnpl)
-  }))
+  }
+  const cashAvailable = round2(sum(s.budgets, budgetCash))
 
   const freeMoney = round2(netSalary - committed - cashAvailable)
   // A budget of 0 sets nothing aside, so spending there still comes out of free money.
-  const budgeted = new Set(s.budgets.filter((b) => b.monthlyAmount > 0).map((b) => b.spendType))
-  const unbudgetedSpending = round2(sum(
-    s.expenses.filter((e) => cycleIndex(e.date, payday) === cycle && !budgeted.has(e.spendType)),
-    (e) => e.amount,
-  ))
+  const budgets = s.budgets.filter((b) => b.monthlyAmount > 0)
+  const budgeted = new Set(budgets.map((b) => b.spendType))
+  const spent = s.expenses.filter((e) => cycleIndex(e.date, payday) === cycle)
+  const outside = sum(spent.filter((e) => !budgeted.has(e.spendType)), (e) => e.amount)
+  // Going over a budget also comes out of free money, but only the part above it.
+  const over = sum(budgets, (b) =>
+    Math.max(0, sum(spent.filter((e) => e.spendType === b.spendType), (e) => e.amount) - budgetCash(b)))
+  const unbudgetedSpending = round2(outside + over)
   const range = cycleRange(cycle, payday)
   const daysLeft = Math.max(1, daysBetween(today, range.nextPayday))
   return {

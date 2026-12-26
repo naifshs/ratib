@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import CommitmentSheet from '../components/CommitmentSheet'
 import DueRow from '../components/DueRow'
-import { cycleIndex, daysBetween, type DueItem } from '../domain/cycle'
+import { cycleIndex, daysBetween, missedItems, type DueItem } from '../domain/cycle'
 import { summarize } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
@@ -26,6 +26,7 @@ export default function Home() {
   const [open, setOpen] = useState<string | null>(null)
   const cycle = cycleIndex(today, settings.payday)
   const s = summarize(state, cycle, today)
+  const missed = missedItems(state.commitments, state.payments, today, settings.payday)
   const length = daysBetween(s.range.start, s.range.nextPayday)
   const paidCount = s.due.filter((d) => d.paid).length
 
@@ -80,6 +81,18 @@ export default function Home() {
         </div>
         <p className={`mt-2 text-sm ${s.committedPct >= 0.9 ? 'text-warn' : 'text-muted'}`}>{t('home.committedPct', { pct: f.pct(s.committedPct) })}</p>
       </section>
+
+      {missed.length > 0 && (
+        <section className="mt-6">
+          <h2 className="text-lg font-bold">{t('home.missed')}</h2>
+          <p className="mb-2 text-sm text-muted">{t('home.missedHint')}</p>
+          <ul className="card divide-y divide-line">
+            {missed.map((d) => (
+              <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} />
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-6 mb-2 flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-bold">{t('home.due')}</h2>

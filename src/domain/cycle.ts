@@ -103,8 +103,30 @@ export function dueInCycle(
 }
 
 /**
+ * Payments missed in earlier cycles, since the commitment was added to the app.
+ * Ones paid today stay in the list so that the tap can be undone.
+ * They are shown only: a late payment belongs to its own cycle, not to this cycle's money.
+ */
+export function missedItems(
+  commitments: Commitment[], payments: Payment[], today: string, payday: number,
+): DueItem[] {
+  const now = cycleIndex(today, payday)
+  return commitments.flatMap((c) => {
+    if (c.archivedAt || c.autoDebit || c.amount === 0) return []
+    const s = schedule(c, payday)
+    const added = cycleIndex(toISO(new Date(c.createdAt)), payday)
+    const out: DueItem[] = []
+    for (let cycle = Math.max(s.first, added); cycle < now && cycle <= s.last; cycle++) {
+      const item = dueItem(c, payments, cycle, today, payday)
+      if (item && (!item.paid || item.payment?.paidAt === today)) out.push(item)
+    }
+    return out
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+/**
  * Due cycles from the current one onward that are not paid yet, at most `limit`.
- * Cycles before the current one are treated as settled.
+ * Payments missed earlier are in missedItems.
  */
 export function unpaidCycles(
   c: Commitment, payments: Payment[], today: string, payday: number, limit = Infinity,
@@ -127,6 +149,7 @@ export function unpaidCycles(
 export function progress(c: Commitment, payments: Payment[], today: string, payday: number) {
   const { n } = schedule(c, payday)
   if (!Number.isFinite(n)) return null
-  const remaining = unpaidCycles(c, payments, today, payday).length
+  const missed = missedItems([c], payments, today, payday).filter((d) => !d.paid).length
+  const remaining = missed + unpaidCycles(c, payments, today, payday).length
   return { total: n, done: n - remaining, remaining, remainingAmount: remaining * c.amount }
 }
