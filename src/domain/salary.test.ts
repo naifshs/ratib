@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { forecast } from './forecast'
-import { daysInMonth, difference, expectedChanges, itemAmount, netAt, netSalary, nextReview, salaryAt, type Salary, type SalaryItem } from './salary'
+import { changePart, daysInMonth, difference, expectedChanges, itemAmount, netAt, netSalary, nextReview, partOf, reviewPart, salaryAt, type Salary, type SalaryItem } from './salary'
 import { summarize } from './summary'
 
 // Fictional data. 24323 = November 2026.
@@ -58,5 +58,31 @@ describe('expected changes', () => {
     expect(expectedChanges([s], '2026-12-28', 27)).toEqual([{ name: null, cycle: NOV + 2 }, { name: 'Scarcity', cycle: NOV + 1 }])
     expect(expectedChanges([s, { ...s, fromCycle: NOV + 1 }], TODAY, 27)).toEqual([])
     expect(expectedChanges([first], TODAY, 27)).toEqual([])
+  })
+})
+
+describe('changing one part', () => {
+  const value = (list: Salary[], cycle: number, name: string | null) => partOf(salaryAt(list, cycle), name)!.value
+  it('starts in the chosen month and carries on through later updates', () => {
+    const list = changePart([first, raise], 'Transport', NOV + 1, 700)
+    expect(list.map((s) => [s.fromCycle, s.reason])).toEqual([[NOV, 'first'], [NOV + 1, 'allowance'], [NOV + 2, 'increment']])
+    expect([NOV, NOV + 1, NOV + 2].map((c) => value(list, c, 'Transport'))).toEqual([600, 700, 700])
+    expect(list[0]).toBe(first)
+    expect(list[2]!.basic).toBe(8400)
+  })
+  it('joins an update of the same month, and leaves a later one that changed the part itself', () => {
+    const same = changePart([first, raise], 'Scarcity', NOV + 2, 15)
+    expect(same).toHaveLength(2)
+    expect(netSalary(same[1]!, NOV + 2) - netSalary(raise, NOV + 2)).toBe(420)
+    const basic = changePart([first, raise], null, NOV + 1, 8100)
+    expect([NOV, NOV + 1, NOV + 2].map((c) => value(basic, c, null))).toEqual([8000, 8100, 8400])
+    expect(changePart([first], 'Unknown', NOV, 1)).toEqual([first])
+  })
+  it('records when it is expected to change again, without touching money', () => {
+    const review = { next: NOV + 48, everyYears: 4 }
+    const list = reviewPart([first, raise], 'Scarcity', review)
+    expect(list.map((s) => partOf(s, 'Scarcity')!.review)).toEqual([review, review])
+    expect(reviewPart(list, null, review).map((s) => [s.review, s.basic])).toEqual([[review, 8000], [review, 8400]])
+    expect(netAt(list, NOV)).toBe(8980)
   })
 })

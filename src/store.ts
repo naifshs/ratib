@@ -60,9 +60,8 @@ interface Store extends Data {
   showToast: (t: Toast | null) => void
 
   // These show at once and are sent as soon as there is internet.
-  /** Adds an update or corrects one. `was` is the cycle a corrected one started in. */
-  saveSalary: (s: Salary, was?: number) => void
-  deleteSalary: (fromCycle: number) => void
+  /** Replaces the list of updates; only the ones that differ are sent. */
+  setSalaries: (list: Salary[]) => void
   /** Also keeps any new list values it uses. */
   saveCommitments: (c: Commitment[]) => void
   deleteCommitment: (id: string) => void
@@ -258,11 +257,12 @@ export const useStore = create<Store>()((set, get) => {
     dismissProblem: () => set({ problem: null }),
     showToast: (toast) => set({ toast }),
 
-    saveSalary: (s, was = s.fromCycle) => commit(
-      { salaries: [...get().salaries.filter((x) => x.fromCycle !== was && x.fromCycle !== s.fromCycle), s] },
-      ...(was === s.fromCycle ? [] : [api.call('deleteSalary', was)]), api.call('saveSalary', s)),
-    deleteSalary: (fromCycle) => commit(
-      { salaries: get().salaries.filter((x) => x.fromCycle !== fromCycle) }, api.call('deleteSalary', fromCycle)),
+    setSalaries: (salaries) => {
+      const before = get().salaries
+      commit({ salaries },
+        ...before.filter((x) => !salaries.some((s) => s.fromCycle === x.fromCycle)).map((x) => api.call('deleteSalary', x.fromCycle)),
+        ...salaries.filter((s) => !before.includes(s)).map((s) => api.call('saveSalary', s)))
+    },
     saveCommitments: (list) => {
       const { commitments, options } = get()
       const added = list.flatMap((c) => optionsToSave(c, options))

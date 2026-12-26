@@ -80,3 +80,29 @@ export function expectedChanges(salaries: Salary[], today: string, payday: numbe
     return cycle <= now + 1 && s.fromCycle < cycle ? [{ name, cycle }] : []
   })
 }
+
+/** The basic salary (null) or an item, in one form */
+export function partOf(s: Salary | null, name: string | null): SalaryItem | null {
+  if (!s) return null
+  return name === null ? { name: '', kind: 'fixed', value: s.basic, deduction: false, review: s.review } : s.items.find((i) => i.name === name) ?? null
+}
+function withPart(s: Salary, name: string | null, change: Partial<Pick<SalaryItem, 'value' | 'review'>>): Salary {
+  if (name !== null) return { ...s, items: s.items.map((i) => (i.name === name ? { ...i, ...change } : i)) }
+  return { ...s, basic: change.value ?? s.basic, review: change.review === undefined ? s.review : change.review }
+}
+
+/** Changes one part from a cycle onward. Updates recorded for later follow, unless they changed that part themselves. */
+export function changePart(salaries: Salary[], name: string | null, from: number, value: number): Salary[] {
+  const base = salaryAt(salaries, from)
+  const old = partOf(base, name)
+  if (!base || !old) return salaries
+  const start: Salary = base.fromCycle === from ? base : { ...base, fromCycle: from, reason: name === null ? 'increment' : 'allowance' }
+  return [
+    ...salaries.filter((s) => s.fromCycle < from), withPart(start, name, { value }),
+    ...salaries.filter((s) => s.fromCycle > from).map((s) => (partOf(s, name)?.value === old.value ? withPart(s, name, { value }) : s)),
+  ]
+}
+
+/** Sets when a part is expected to change. Not money, so every update gets it. */
+export const reviewPart = (salaries: Salary[], name: string | null, review: Review | null) =>
+  salaries.map((s) => (partOf(s, name) ? withPart(s, name, { review }) : s))

@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import PartSheet from '../components/PartSheet'
 import SalarySheet from '../components/SalarySheet'
 import { Heading, Money } from '../components/ui'
 import { cycleIndex, cycleRange, nextSalary } from '../domain/cycle'
@@ -9,12 +10,13 @@ import { difference, itemAmount, netAt, netSalary, nextReview, salaryAt, type Re
 import { useFormat, useSalaryFormat } from '../lib/format'
 import { useStore } from '../store'
 
-type Open = (salary: Update | 'new') => void
+/** What is open: a new update, a recorded one, or one part of the salary */
+type Open = 'new' | Update | { part: string | null }
 
 export default function Salary() {
   const { t } = useTranslation()
   const hasSalary = useStore((s) => s.salaries.length > 0)
-  const [open, setOpen] = useState<Update | 'new' | null>(null)
+  const [open, setOpen] = useState<Open | null>(null)
   return (
     <>
       <h1 className="mb-4 px-1 text-2xl font-bold">{t('salary.title')}</h1>
@@ -24,13 +26,15 @@ export default function Salary() {
           <button type="button" className="btn-main w-full" onClick={() => setOpen('new')}>{t('salary.add')}</button>
         </section>
       )}
-      {open && <SalarySheet salary={open === 'new' ? null : open} onClose={() => setOpen(null)} />}
+      {open && (typeof open === 'object' && 'part' in open
+        ? <PartSheet name={open.part} onClose={() => setOpen(null)} />
+        : <SalarySheet salary={open === 'new' ? null : open} onClose={() => setOpen(null)} />)}
     </>
   )
 }
 
 /** The next salary with its parts, and every update of it */
-function Details({ onOpen }: { onOpen: Open }) {
+function Details({ onOpen }: { onOpen: (o: Open) => void }) {
   const { t } = useTranslation()
   const f = useFormat()
   const how = useSalaryFormat()
@@ -42,11 +46,11 @@ function Details({ onOpen }: { onOpen: Open }) {
   const net = netSalary(s, next.cycle)
   const change = round2(net - netAt(salaries, next.cycle - 1))
   const current = salaryAt(salaries, now)
-  const review = (r: Review | null) => r && t('salary.reviewOn', { month: month(nextReview(r, now)) })
+  const review = (r: Review | null) => r && t('salary.changesEvery', { every: t('salary.years', { count: r.everyYears, n: f.num(r.everyYears) }), month: month(nextReview(r, now)) })
   const parts = [
-    { name: t('salary.basic'), note: review(s.review), amount: s.basic },
+    { part: null, name: t('salary.basic'), note: review(s.review), amount: s.basic },
     ...s.items.map((i) => ({
-      name: i.name, note: [how(i, next.cycle), review(i.review)].filter(Boolean).join(' · '), amount: itemAmount(i, s.basic, next.cycle),
+      part: i.name, name: i.name, note: [how(i, next.cycle), review(i.review)].filter(Boolean).join(' · '), amount: itemAmount(i, s.basic, next.cycle),
     })),
   ]
 
@@ -66,18 +70,22 @@ function Details({ onOpen }: { onOpen: Open }) {
       <p className="mt-2 px-1 text-sm text-muted">{t('salary.updateHint')}</p>
 
       <Heading>{t('salary.parts')}</Heading>
-      <dl className="card px-5 py-2">
+      <ul className="card py-1">
         {parts.map((p, i) => (
-          <div key={i} className="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2">
-            <dt className="min-w-0">
-              <span className="block">{p.name}</span>
-              {p.note && <span className="block text-sm text-muted">{p.note}</span>}
-            </dt>
-            <dd className={p.amount < 0 ? 'text-warn' : ''}><Money value={p.amount} /></dd>
-          </div>
+          <li key={i} className="border-b border-line">
+            <button type="button" className="flex min-h-14 w-full items-center gap-3 px-5 py-2 text-start" onClick={() => onOpen({ part: p.part })}>
+              <span className="min-w-0 flex-1">
+                <span className="block">{p.name}</span>
+                {p.note && <span className="block text-sm text-muted">{p.note}</span>}
+              </span>
+              <Money value={p.amount} className={p.amount < 0 ? 'text-warn' : ''} />
+              <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+            </button>
+          </li>
         ))}
-        <div className="flex min-h-14 items-center justify-between gap-4 font-bold"><dt>{t('salary.net')}</dt><dd><Money value={net} /></dd></div>
-      </dl>
+        <li className="flex min-h-14 items-center justify-between gap-4 px-5 font-bold"><span>{t('salary.net')}</span><Money value={net} /></li>
+      </ul>
+      <p className="mt-2 px-1 text-sm text-muted">{t('salary.partsHint')}</p>
 
       <Heading>{t('salary.history')}</Heading>
       <ul className="card py-1">

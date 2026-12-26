@@ -459,12 +459,12 @@
       "allowance": "Allowance change",
       "other": "Other reason"
     },
-    "starts": "Starts with",
+    "starts": "Applies from",
     "otherMonth": "Other month",
     "monthLabel": "Month",
     "taken": "The {{month}} salary already has an update. Choose another month, or edit it in the salary history.",
     "later": "The update recorded for the {{month}} salary stays as it is.",
-    "raise": "Added to basic",
+    "raise": "Increase",
     "items": "Allowances and deductions",
     "newItem": "New item",
     "addItem": "Add item",
@@ -475,7 +475,7 @@
     "deduction": "Deduction",
     "how": "How it is counted",
     "kind": {
-      "fixed": "Fixed",
+      "fixed": "Amount",
       "percent": "Percentage",
       "daily": "Per day"
     },
@@ -485,17 +485,28 @@
       "daily": "Amount per day"
     },
     "valueOf": "Value",
-    "review": "When does it change?",
-    "every0": "Not set",
-    "every1": "Every year",
-    "every4": "Every 4 years",
+    "review": "Does it change?",
     "reviewNext": "Next change",
-    "reviewOn": "Expected to change in {{month}}",
-    "newNet": "Net salary",
     "edit": "{{month}} salary",
     "remove": "Delete this update",
     "saved": "{{month}} salary saved",
     "removed": "{{month}} salary update deleted",
-    "expected": "Your {{month}} salary may change"
+    "expected": "Your {{month}} salary may change",
+    "fixed": "Fixed",
+    "variable": "Variable",
+    "howOften": "Every how many years?",
+    "otherYears": "Other",
+    "yearCount": "Number of years",
+    "years_one": "year",
+    "years_other": "{{n}} years",
+    "changesEvery": "Changes every {{every}}, next {{month}}",
+    "partsHint": "Tap any item to update it and choose the month it applies from.",
+    "raisePercent": "Increase in percentage (%)",
+    "newValue": {
+      "fixed": "New amount",
+      "percent": "New percentage (%)",
+      "daily": "New amount per day"
+    },
+    "sameName": "Two items are named “{{name}}”. Rename one."
   }
 }
