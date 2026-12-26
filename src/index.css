@@ -6,36 +6,67 @@
 @import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
 @import '@fontsource/ibm-plex-sans-arabic/arabic-700.css';
 
+/* Soft green-grey paper and muted banknote inks. Each value is light-dark(light, dark). */
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
-  --color-ink: #12213a;
-  --color-teal: #0f766e;
-  --color-orange: #f2a65a;
-  --color-warn: #b4471e;
-  --color-bg: #f4f6f9;
-  --color-card: #ffffff;
-  --color-muted: #5b6678;
-  --color-line: #e4e8ee;
+  --color-bg: light-dark(#eef2ec, #131918);
+  --color-card: light-dark(#fcfdfb, #1d2524);
+  --color-sunk: light-dark(#e4eae2, #2a3432);
+  --color-ink: light-dark(#22302d, #e4eae5);
+  --color-muted: light-dark(#5a6966, #9daba6);
+  --color-line: light-dark(#e3e9e1, #2c3634);
+  --color-main: light-dark(#1d6353, #86cbb2);
+  --color-on-main: light-dark(#ffffff, #10231e);
+  --color-warn: light-dark(#a8431f, #f0a184);
+  /* the note at the top of Home keeps light text in both themes */
+  --color-note: light-dark(#1c5145, #1d4239);
+  --color-note-ink: #f2f7f1;
+  --color-note-soft: #b9d3c8;
+  --color-gold: #f3cb8d;
+  /* categories, in the order they are drawn (checked for colour-blind readers) */
+  --color-bnpl: light-dark(#c4566a, #d77088);
+  --color-loan: light-dark(#3a6ea5, #6296d2);
+  --color-housing: light-dark(#c0801f, #c68c3e);
+  --color-family: light-dark(#7b5ea7, #9a7fcb);
+  --color-bills: light-dark(#0f8f84, #2fa291);
+  --color-rest: light-dark(#7e8a86, #7d8985);
+  --color-budget: light-dark(#b3beb8, #525f5b);
+  --color-tabby: light-dark(#c5ecdd, #24493d);
+  --color-tabby-ink: light-dark(#0e4a39, #b5ead6);
+  --color-tamara: light-dark(#f8ddcf, #52352a);
+  --color-tamara-ink: light-dark(#6f3018, #f5cdb9);
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
+  :root { color-scheme: light dark; }
+  :root[data-theme='light'] { color-scheme: light; }
+  :root[data-theme='dark'] { color-scheme: dark; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
   body { @apply bg-bg text-ink font-sans antialiased; }
-  button, a, input, select, textarea { touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+  button, a, input, select, textarea, summary { touch-action: manipulation; }
+  button { transition: background-color 0.15s, color 0.15s, opacity 0.15s; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  :focus-visible { outline: 2px solid var(--color-main); outline-offset: 2px; }
 }
 
 @layer components {
-  .card { @apply rounded-2xl border border-line bg-card; }
+  .card { @apply rounded-3xl bg-card; }
   /* 16px text stops iOS from zooming into the field */
-  .field { @apply block min-h-12 w-full rounded-xl border border-line bg-card px-3 text-base text-ink; }
-  .btn, .btn-main, .btn-soft { @apply flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 font-semibold disabled:opacity-50; }
-  .btn-main { @apply bg-teal text-white; }
-  .btn-soft { @apply border border-line bg-card text-ink; }
+  .field { @apply block min-h-13 w-full rounded-2xl bg-sunk px-4 text-base text-ink placeholder:text-muted; }
+  .btn, .btn-main, .btn-soft { @apply flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 font-semibold disabled:opacity-45; }
+  .btn-main { @apply bg-main text-on-main; }
+  .btn-soft { @apply bg-sunk text-ink; }
+  .chip { @apply inline-flex min-h-11 min-w-12 items-center justify-center gap-2 rounded-full bg-card px-4 text-[0.9375rem] text-ink; }
+  .chip[aria-pressed='true'] { @apply bg-main font-semibold text-on-main; }
 }
 
+dialog[open] { animation: rise 0.22s ease-out; }
+@keyframes rise { from { transform: translateY(2rem); opacity: 0; } }
+.toast { animation: rise 0.2s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, ::backdrop { transition: none !important; animation: none !important; }
 }

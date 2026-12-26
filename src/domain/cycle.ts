@@ -20,6 +20,26 @@ export function cycleRange(cycle: number, payday: number) {
   return { start: toISO(start), end: toISO(addDays(nextPayday, -1)), nextPayday: toISO(nextPayday) }
 }
 
+/**
+ * When the salary actually arrives. Saudi rule: a payday on Friday is paid on Thursday,
+ * and one on Saturday is paid on Sunday. The cycle itself still starts on the fixed payday.
+ */
+export function salaryDate(cycle: number, payday: number): string {
+  const start = parseISO(cycleRange(cycle, payday).start)
+  const day = start.getDay()
+  return toISO(addDays(start, day === 5 ? -1 : day === 6 ? 1 : 0))
+}
+
+/** The next salary after today. `payOn` is the date to schedule a payment that waits for it. */
+export function nextSalary(today: string, payday: number) {
+  let cycle = cycleIndex(today, payday)
+  while (salaryDate(cycle, payday) <= today) cycle++
+  const date = salaryDate(cycle, payday)
+  const { start } = cycleRange(cycle, payday)
+  // A salary paid on Thursday still belongs to the cycle that starts on Friday.
+  return { cycle, date, payOn: date > start ? date : start }
+}
+
 export const daysBetween = (from: string, to: string) =>
   differenceInCalendarDays(parseISO(to), parseISO(from))
 

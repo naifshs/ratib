@@ -2,7 +2,8 @@ export const CATEGORIES = [
   'savings', 'family', 'loan', 'housing', 'bill', 'subscription',
   'installment_purchase', 'tabby', 'tamara', 'other',
 ] as const
-export type Category = (typeof CATEGORIES)[number]
+/** 'tabby' and 'tamara' have their own rules. Any other text is allowed, so the user can add categories. */
+export type Category = string
 
 export const FREQUENCIES = ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'annual', 'one_time'] as const
 export type Frequency = (typeof FREQUENCIES)[number]
@@ -12,6 +13,16 @@ export const SPEND_TYPES = [
   'housing', 'loan', 'family', 'savings', 'groceries', 'restaurants', 'shopping', 'fuel', 'car', 'telecom',
   'utilities', 'subscriptions', 'entertainment', 'health', 'education', 'travel', 'devices', 'gifts', 'other',
 ] as const
+
+export const OPTION_KINDS = ['provider', 'spendType', 'category', 'account', 'payGroup'] as const
+export type OptionKind = (typeof OPTION_KINDS)[number]
+
+/** A value the user added to a list, or hid from it */
+export interface ListOption {
+  kind: Exclude<OptionKind, 'payGroup'>
+  value: string
+  hidden: boolean
+}
 
 export type Language = 'ar' | 'en'
 export type Digits = 'latn' | 'arab'

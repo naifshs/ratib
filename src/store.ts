@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toISO } from './domain/cycle'
-import type { Budget, Commitment, DailyExpense, Payment, Settings } from './domain/types'
+import { BUILT_IN, optionsToSave } from './domain/options'
+import type { Budget, Commitment, DailyExpense, ListOption, OptionKind, Payment, Settings } from './domain/types'
 import * as api from './lib/api'
 
 const DEFAULTS: Settings = { payday: 27, netSalary: 0, savingsTargetPct: 10, language: 'ar', digits: 'latn' }
@@ -11,25 +12,42 @@ interface Data {
   payments: Payment[]
   budgets: Budget[]
   expenses: DailyExpense[]
+  options: ListOption[]
+}
+
+interface Toast {
+  text: string
+  undo?: () => void
 }
 
 interface Store extends Data {
   today: string
   status: 'idle' | 'loading' | 'ready' | 'error'
   saveFailed: boolean
+  toast: Toast | null
   load: () => Promise<void>
   clear: () => void
   dismissError: () => void
+  showToast: (t: Toast | null) => void
   saveSettings: (s: Settings) => Promise<boolean>
-  saveCommitment: (c: Commitment) => Promise<boolean>
+  /** Also keeps any new list values it uses. */
+  saveCommitments: (c: Commitment[]) => Promise<boolean>
+  saveOptions: (o: ListOption[]) => Promise<boolean>
+  /** Renames a list value everywhere; an existing `to` merges the two. */
+  renameOption: (kind: OptionKind, from: string, to: string) => Promise<boolean>
   deleteCommitment: (id: string) => Promise<boolean>
   /** Adds payments, replacing any already recorded for the same commitment and cycle. */
   pay: (entries: { commitmentId: string; cycleIndex: number; actualAmount: number }[]) => Promise<boolean>
   unpay: (ids: string[]) => Promise<boolean>
+  /** The ids of payments recorded for these commitments and cycles */
+  paymentIds: (entries: { commitmentId: string; cycleIndex: number }[]) => string[]
 }
 
-const EMPTY: Data = { settings: DEFAULTS, commitments: [], payments: [], budgets: [], expenses: [] }
+const EMPTY: Data = { settings: DEFAULTS, commitments: [], payments: [], budgets: [], expenses: [], options: [] }
 const now = () => toISO(new Date())
+
+const merge = (old: ListOption[], rows: ListOption[]) =>
+  rows.reduce((all, r) => [...all.filter((o) => o.kind !== r.kind || o.value !== r.value), r], old)
 
 export const useStore = create<Store>()((set, get) => {
   /** Goes up when a save starts and ends, so a load that overlaps one is not trusted. */
@@ -58,6 +76,7 @@ export const useStore = create<Store>()((set, get) => {
     today: now(),
     status: 'idle',
     saveFailed: false,
+    toast: null,
 
     load: async () => {
       const today = now()
@@ -73,8 +92,9 @@ export const useStore = create<Store>()((set, get) => {
         if (get().status !== 'ready') set({ status: 'error' })
       }
     },
-    clear: () => set({ ...EMPTY, status: 'idle', saveFailed: false }),
+    clear: () => set({ ...EMPTY, status: 'idle', saveFailed: false, toast: null }),
     dismissError: () => set({ saveFailed: false }),
+    showToast: (toast) => set({ toast }),
 
     saveSettings: async (settings) => {
       const paydayChanged = settings.payday !== get().settings.payday
@@ -82,9 +102,20 @@ export const useStore = create<Store>()((set, get) => {
       if (ok && paydayChanged) await get().load()
       return ok
     },
-    saveCommitment: (c) => {
-      const rest = get().commitments.filter((x) => x.id !== c.id)
-      return commit({ commitments: [...rest, c] }, () => api.saveCommitment(c))
+    saveCommitments: (list) => {
+      const { commitments, options } = get()
+      const added = list.flatMap((c) => optionsToSave(c, options))
+      const rest = commitments.filter((x) => !list.some((c) => c.id === x.id))
+      return commit({ commitments: [...rest, ...list], options: merge(options, added) }, async () => {
+        await api.saveCommitments(list)
+        if (added.length) await api.saveOptions(merge([], added))
+      })
+    },
+    saveOptions: (rows) => commit({ options: merge(get().options, rows) }, () => api.saveOptions(rows)),
+    renameOption: async (kind, from, to) => {
+      const ok = await commit({}, () => api.renameOption(kind, from, to, BUILT_IN[kind].includes(from)))
+      if (ok) await get().load()
+      return ok
     },
     deleteCommitment: (id) =>
       commit({
@@ -103,6 +134,9 @@ export const useStore = create<Store>()((set, get) => {
         () => api.savePayments(added),
       )
     },
+    paymentIds: (entries) => get().payments
+      .filter((p) => entries.some((e) => e.commitmentId === p.commitmentId && e.cycleIndex === p.cycleIndex))
+      .map((p) => p.id),
     unpay: (ids) =>
       commit({ payments: get().payments.filter((p) => !ids.includes(p.id)) }, () => api.deletePayments(ids)),
   }

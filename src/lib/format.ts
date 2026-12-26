@@ -1,7 +1,8 @@
 import { parseISO } from 'date-fns'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SPEND_TYPES } from '../domain/types'
+import { BUILT_IN } from '../domain/options'
+import type { OptionKind } from '../domain/types'
 import { useStore } from '../store'
 
 export function useFormat() {
@@ -14,15 +15,24 @@ export function useFormat() {
     const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
     const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' })
     const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+    const monthOnly = new Intl.DateTimeFormat(locale, { month: 'long' })
     const currency = language === 'ar' ? 'ر.س' : 'SAR'
     return {
+      currency,
       num: (x: number) => num.format(x),
       money: (x: number) => `${num.format(x)} ${currency}`,
       pct: (x: number) => pct.format(x),
       date: (iso: string) => date.format(parseISO(iso)),
       fullDate: (iso: string) => full.format(parseISO(iso)),
       month: (iso: string) => month.format(parseISO(iso)),
-      spend: (type: string) => ((SPEND_TYPES as readonly string[]).includes(type) ? t(`spend.${type}`) : type),
+      weekday: (iso: string) => weekday.format(parseISO(iso)),
+      monthOnly: (iso: string) => monthOnly.format(parseISO(iso)),
+      /** Built-in list values are translated; the user's own are shown as written. */
+      option: (kind: OptionKind, value: string) =>
+        kind === 'spendType' && BUILT_IN.spendType.includes(value) ? t(`spend.${value}`)
+          : kind === 'category' && (BUILT_IN.category.includes(value) || value === 'tabby' || value === 'tamara') ? t(`category.${value}`)
+            : value,
     }
   }, [language, digits, t])
 }

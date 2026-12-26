@@ -60,8 +60,14 @@ const Message = ({ children }: { children: ReactNode }) => (
 function Shell() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const { status, load, saveFailed, dismissError } = useStore()
+  const { status, load, saveFailed, dismissError, toast, showToast } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => showToast(null), 6000)
+    return () => clearTimeout(id)
+  }, [toast, showToast])
 
   if (status === 'error') {
     return (
@@ -87,18 +93,28 @@ function Shell() {
         </Routes>
       </main>
       {saveFailed && (
-        <div role="alert" className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-warn py-1 ps-4 pe-1 text-white">
+        <div role="alert" className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-warn py-1 ps-4 pe-1 text-card">
           <span className="text-sm">{t('error.save')}</span>
           <button className="min-h-11 px-3 font-semibold" onClick={dismissError}>{t('close')}</button>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
+      {toast && !saveFailed && (
+        <div role="status" className="toast fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex min-h-13 max-w-md items-center justify-between gap-3 rounded-2xl bg-ink ps-4 pe-1 text-bg">
+          <span className="min-w-0 truncate">{toast.text}</span>
+          {toast.undo && (
+            <button className="min-h-11 shrink-0 px-4 font-bold" onClick={() => { toast.undo?.(); showToast(null) }}>{t('toast.undo')}</button>
+          )}
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-20 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--color-line)]">
         <ul className="mx-auto flex max-w-lg">
           {TABS.map(({ to, key, Icon }) => (
             <li key={key} className="flex-1">
-              <NavLink to={to} end className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${isActive ? 'font-semibold text-teal' : 'text-muted'}`}>
-                <Icon size={22} aria-hidden />
+              <NavLink to={to} end onClick={() => showToast(null)} className={({ isActive }) =>
+                `flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive ? 'font-semibold text-main' : 'text-muted'}`}>
+                {key === 'add'
+                  ? <span className="grid h-8 w-12 place-items-center rounded-full bg-main text-on-main"><Icon size={19} aria-hidden /></span>
+                  : <Icon size={23} strokeWidth={1.8} aria-hidden />}
                 {t(`tabs.${key}`)}
               </NavLink>
             </li>

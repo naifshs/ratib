@@ -1,4 +1,4 @@
-import { cycleIndex, cycleRange, daysBetween, dueInCycle } from './cycle'
+import { cycleIndex, cycleRange, daysBetween, dueInCycle, salaryDate } from './cycle'
 import type { Budget, Commitment, DailyExpense, Payment, Settings } from './types'
 
 export interface MoneyState {
@@ -38,7 +38,7 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
     Math.max(0, sum(spent.filter((e) => e.spendType === b.spendType), (e) => e.amount) - budgetCash(b)))
   const unbudgetedSpending = round2(outside + over)
   const range = cycleRange(cycle, payday)
-  const daysLeft = Math.max(1, daysBetween(today, range.nextPayday))
+  const daysLeft = Math.max(1, daysBetween(today, salaryDate(cycle + 1, payday)))
   return {
     due, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
     dailyAllowance: round2((freeMoney - unbudgetedSpending) / daysLeft),

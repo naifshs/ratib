@@ -23,18 +23,18 @@ export default function Login() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
       <div className="flex items-center gap-3">
-        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-14 rounded-2xl" />
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-16 rounded-3xl" />
         <h1 className="text-3xl font-bold">{t('app')}</h1>
       </div>
       {supabase ? (
         <form onSubmit={submit} className="space-y-4">
           <label className="block space-y-1">
             <span className="text-sm text-muted">{t('login.email')}</span>
-            <input name="email" type="email" required autoComplete="username" dir="ltr" className="field" />
+            <input name="email" type="email" required autoComplete="username" dir="ltr" className="field bg-card" />
           </label>
           <label className="block space-y-1">
             <span className="text-sm text-muted">{t('login.password')}</span>
-            <input name="password" type="password" required autoComplete="current-password" dir="ltr" className="field" />
+            <input name="password" type="password" required autoComplete="current-password" dir="ltr" className="field bg-card" />
           </label>
           {failed && <p role="alert" className="text-sm text-warn">{t('error.login')}</p>}
           <button className="btn-main w-full" disabled={busy}>{t('login.submit')}</button>

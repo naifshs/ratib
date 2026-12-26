@@ -31,6 +31,7 @@ insert into daily_expenses (date, amount, sms_id) values ('2026-01-01', 5, '2000
 insert into budgets values (default, 'fuel', 100);
 insert into merchant_rules values (default, 'shop', 'fuel');
 insert into ingest_tokens (token_hash) values ('hash');
+insert into list_options (kind, value) values ('provider', 'Shop');
 
 -- User B sees and changes nothing of A's
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
@@ -38,7 +39,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['settings', 'commitments', 'payments', 'sms_messages', 'daily_expenses',
-    'budgets', 'merchant_rules', 'ingest_tokens'] loop
+    'budgets', 'merchant_rules', 'ingest_tokens', 'list_options'] loop
     perform pg_temp.affects(format('select * from public.%I', t), 0);
     perform pg_temp.affects(format('update public.%I set user_id = user_id', t), 0);
     perform pg_temp.affects(format('delete from public.%I', t), 0);
@@ -53,6 +54,7 @@ reset request.jwt.claim.sub;
 set role anon;
 select pg_temp.fails('select * from commitments');
 select pg_temp.fails('select public.set_payday(1)');
+select pg_temp.fails($$select public.rename_option('provider', 'a', 'b', false)$$);
 
 -- Every public table has RLS on
 reset role;
@@ -70,5 +72,26 @@ do $$ begin
   if (select array_agg(cycle_index order by commitment_id, cycle_index) from payments) <> array[24313, 24314, 24313] then
     raise exception 'set_payday moved payments wrongly';
   end if;
+end $$;
+
+-- Renaming a spend type merges its budget and hides the old name; another user's rows stay as they are
+insert into budgets values (default, 'car', 50);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+insert into budgets values (default, 'fuel', 7);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.rename_option('spendType', 'fuel', 'car', true);
+select public.rename_option('category', 'loan', 'My loans', false);
+select pg_temp.fails($$select public.rename_option('category', 'My loans', 'tabby', false)$$);
+do $$ begin
+  if (select array_agg(spend_type || monthly_amount) from budgets) <> array['car150.00']
+    or (select spend_type from daily_expenses) <> 'other' or (select spend_type from merchant_rules) <> 'car'
+    or not (select hidden from list_options where kind = 'spendType' and value = 'fuel')
+    or (select count(*) from commitments where category = 'My loans') <> 1 then
+    raise exception 'rename_option went wrong';
+  end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if (select spend_type || monthly_amount from budgets) <> 'fuel7.00' then raise exception 'renamed another user''s rows'; end if;
 end $$;
 select 'RLS tests passed' as result;

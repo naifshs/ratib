@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, missedItems, progress, status, unpaidCycles,
+  cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, missedItems, nextSalary, progress, salaryDate, status, unpaidCycles,
 } from './cycle'
 import { overlapsBudget, summarize, type MoneyState } from './summary'
 import type { Commitment, Payment } from './types'
@@ -36,6 +36,28 @@ describe('cycle', () => {
   it('gives the date range, also across a year end', () => {
     expect(cycleRange(NOW, PAYDAY)).toEqual({ start: '2026-11-27', end: '2026-12-26', nextPayday: '2026-12-27' })
     expect(cycleRange(NOW + 1, PAYDAY)).toEqual({ start: '2026-12-27', end: '2027-01-26', nextPayday: '2027-01-27' })
+  })
+})
+
+describe('salary date', () => {
+  it('Friday is paid on Thursday and Saturday on Sunday', () => {
+    expect(salaryDate(at('2026-11-27'), PAYDAY)).toBe('2026-11-26') // Friday
+    expect(salaryDate(at('2027-02-27'), PAYDAY)).toBe('2027-02-28') // Saturday
+    expect(salaryDate(at('2026-12-27'), PAYDAY)).toBe('2026-12-27') // Sunday
+  })
+  it('next salary, and a payment date that stays inside its cycle', () => {
+    expect(nextSalary('2026-12-26', PAYDAY)).toMatchObject({ date: '2026-12-27', payOn: '2026-12-27' })
+    expect(nextSalary('2026-11-20', PAYDAY)).toMatchObject({ date: '2026-11-26', payOn: '2026-11-27' })
+    expect(nextSalary('2026-11-26', PAYDAY)).toMatchObject({ date: '2026-12-27' })
+    expect(nextSalary('2027-02-27', PAYDAY)).toMatchObject({ date: '2027-02-28', payOn: '2027-02-28' })
+    for (const d of ['2026-11-20', '2026-12-26', '2027-02-27']) {
+      const n = nextSalary(d, PAYDAY)
+      expect(at(n.payOn)).toBe(n.cycle)
+    }
+  })
+  it('the daily allowance runs until the salary arrives', () => {
+    expect(summarize(state({}), at('2026-10-27'), '2026-11-20').daysLeft).toBe(6)
+    expect(summarize(state({}), at('2027-01-27'), '2027-02-20').daysLeft).toBe(8)
   })
 })
 

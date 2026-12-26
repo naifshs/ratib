@@ -1,5 +1,5 @@
 import { cycleIndex, cycleRange } from '../domain/cycle'
-import type { Budget, Commitment, DailyExpense, Payment, Settings } from '../domain/types'
+import type { Budget, Commitment, DailyExpense, ListOption, OptionKind, Payment, Settings } from '../domain/types'
 import { supabase } from './supabase'
 
 type Row = Record<string, unknown>
@@ -39,15 +39,16 @@ export async function loadAll(today: string, defaults: Settings) {
   const settings = row ? fromRow<Settings>(row) : defaults
   const cycle = cycleIndex(today, settings.payday)
   const since = cycleRange(cycle, settings.payday).start
-  const [commitments, payments, budgets, expenses] = await Promise.all([
+  const [commitments, payments, budgets, expenses, options] = await Promise.all([
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount')
       .order('id').range(a, b)),
     all<Budget>((a, b) => db().from('budgets').select('spend_type, monthly_amount').order('spend_type').range(a, b)),
     all<DailyExpense>((a, b) => db().from('daily_expenses').select('id, date, description, spend_type, amount, method, sms_id')
       .gte('date', since).order('id').range(a, b)),
+    all<ListOption>((a, b) => db().from('list_options').select('kind, value, hidden').order('kind').order('value').range(a, b)),
   ])
-  return { settings, commitments, payments, budgets, expenses }
+  return { settings, commitments, payments, budgets, expenses, options }
 }
 
 export async function saveSettings(s: Settings, paydayChanged: boolean) {
@@ -56,7 +57,10 @@ export async function saveSettings(s: Settings, paydayChanged: boolean) {
   check(await db().from('settings').upsert(toRow(s)))
 }
 
-export const saveCommitment = async (c: Commitment) => void check(await db().from('commitments').upsert(toRow(c)))
+export const saveCommitments = async (c: Commitment[]) => void check(await db().from('commitments').upsert(c.map(toRow)))
+export const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
+export const renameOption = async (kind: OptionKind, from: string, to: string, hideOld: boolean) =>
+  void check(await db().rpc('rename_option', { p_kind: kind, p_old: from, p_new: to, p_hide_old: hideOld }))
 export const deleteCommitment = async (id: string) => void check(await db().from('commitments').delete().eq('id', id))
 export const savePayments = async (p: Payment[]) =>
   void check(await db().from('payments').upsert(p.map(toRow), { onConflict: 'commitment_id,cycle_index' }))

@@ -1,133 +1,156 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import CommitmentSheet from '../components/CommitmentSheet'
 import DueRow from '../components/DueRow'
-import { cycleIndex, daysBetween, missedItems, type DueItem } from '../domain/cycle'
+import Guilloche from '../components/Guilloche'
+import { Tile } from '../components/look'
+import PayButton from '../components/PayButton'
+import SalarySplit from '../components/SalarySplit'
+import { Heading, Money } from '../components/ui'
+import { cycleIndex, daysBetween, missedItems, salaryDate, type DueItem } from '../domain/cycle'
 import { summarize } from '../domain/summary'
 import { useFormat } from '../lib/format'
+import { usePay } from '../lib/pay'
 import { useStore } from '../store'
 
 /** Items paid together form one group; the rest stand alone. Order follows the first due date. */
 function group(due: DueItem[]) {
   const groups = new Map<string, DueItem[]>()
   for (const d of due) {
-    const key = d.commitment.payGroup.trim() || `id:${d.commitment.id}`
+    const key = d.commitment.payGroup || `id:${d.commitment.id}`
     groups.set(key, [...(groups.get(key) ?? []), d])
   }
   return [...groups]
 }
+const total = (items: DueItem[]) => items.reduce((x, d) => x + d.amount, 0)
 
 export default function Home() {
   const { t } = useTranslation()
   const f = useFormat()
   const state = useStore()
-  const { today, settings, pay, unpay } = state
+  const { today, settings: { payday, netSalary, language } } = state
   const [open, setOpen] = useState<string | null>(null)
-  const cycle = cycleIndex(today, settings.payday)
+  const cycle = cycleIndex(today, payday)
   const s = summarize(state, cycle, today)
-  const missed = missedItems(state.commitments, state.payments, today, settings.payday)
+  const missed = missedItems(state.commitments, state.payments, today, payday)
+  const unpaid = s.due.filter((d) => !d.paid)
+  const paid = s.due.filter((d) => d.paid)
+  // On a Saturday payday the cycle has started but its own salary comes on Sunday.
+  const nextPay = [cycle, cycle + 1].map((c) => salaryDate(c, payday)).find((d) => d >= today)!
+  const days = daysBetween(today, nextPay)
   const length = daysBetween(s.range.start, s.range.nextPayday)
-  const paidCount = s.due.filter((d) => d.paid).length
-
-  function toggleGroup(items: DueItem[]) {
-    const unpaid = items.filter((d) => !d.paid)
-    if (unpaid.length) {
-      void pay(unpaid.map((d) => ({ commitmentId: d.commitment.id, cycleIndex: d.cycle, actualAmount: d.commitment.amount })))
-    } else {
-      void unpay(items.flatMap((d) => (d.payment ? [d.payment.id] : [])))
-    }
-  }
+  const short = s.freeMoney < 0
 
   return (
     <>
-      <header className="mb-3 flex items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t('app')}</h1>
-        <p className="text-sm text-muted">{f.date(s.range.start)} – {f.date(s.range.end)}</p>
-      </header>
+      <h1 className="mb-4 px-1 text-2xl font-bold">{t('home.cycle', { month: f.monthOnly(s.range.start) })}</h1>
 
-      {settings.netSalary === 0 && (
-        <div className="card mb-3 p-4">
+      {netSalary === 0 && (
+        <div className="card mb-3 p-5">
           <p className="text-warn">{t('home.setSalary')}</p>
-          <Link to="/settings" className="flex min-h-11 items-center font-semibold text-teal">{t('home.openSettings')}</Link>
+          <Link to="/settings" className="flex min-h-11 items-center font-semibold text-main">{t('home.openSettings')}</Link>
         </div>
       )}
 
-      <section className="rounded-3xl bg-ink p-5 text-white">
-        <p className="text-sm text-white/75">{t('home.free')}</p>
-        <p className={`text-4xl font-bold ${s.freeMoney < 0 ? 'text-orange' : ''}`}>{f.money(s.freeMoney)}</p>
-        <p className="mt-1">
-          <span className="font-semibold text-orange">{f.money(s.dailyAllowance)}</span>{' '}
-          <span className="text-white/75">{t('home.perDay')}</span>
-        </p>
-        {/* The cycle from payday to payday: the dot is today */}
-        <div className="relative mt-5 h-1.5 rounded-full bg-white/20" aria-hidden>
-          <div className="absolute inset-y-0 start-0 rounded-full bg-orange" style={{ width: `${((length - s.daysLeft) / length) * 100}%` }} />
-          <div className="absolute top-1/2 size-4 -translate-y-1/2 rounded-full border-4 border-ink bg-orange"
-            style={{ insetInlineStart: `calc(${((length - s.daysLeft) / length) * 100}% - 8px)` }} />
+      <section className="overflow-hidden rounded-[2rem] bg-note text-note-ink">
+        <div className="px-6 pt-6">
+          <p className="text-note-soft">{t(short ? 'home.short' : 'home.free')}</p>
+          <p className="mt-1 text-[2.75rem] leading-tight font-bold"><Money value={Math.abs(s.freeMoney)} /></p>
+          {!short && (
+            <p className="mt-1 text-note-soft">
+              <Money value={s.dailyAllowance} className="font-semibold text-gold" /> {t('home.perDay')}
+            </p>
+          )}
+          {s.unbudgetedSpending > 0 && (
+            <p className="mt-1 text-sm text-note-soft">{t('home.unbudgeted', { amount: f.money(s.unbudgetedSpending) })}</p>
+          )}
         </div>
-        <p className="mt-3 text-sm text-white/75">{t('home.daysToPayday', { count: s.daysLeft, n: f.num(s.daysLeft) })}</p>
-      </section>
-
-      <section className="card mt-3 p-4">
-        <dl className="space-y-2">
-          <Line label={t('home.salary')} value={f.money(settings.netSalary)} />
-          <Line label={t('home.commitments')} value={f.money(-s.committed)} />
-          <Line label={t('home.budgets')} value={f.money(-s.cashAvailable)} />
-          {s.unbudgetedSpending !== 0 && <Line label={t('home.unbudgeted')} value={f.money(-s.unbudgetedSpending)} />}
-        </dl>
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden>
-          <div className={`h-full rounded-full ${s.committedPct >= 0.9 ? 'bg-warn' : 'bg-teal'}`} style={{ width: `${Math.min(100, s.committedPct * 100)}%` }} />
+        <div className="mt-4"><Guilloche gone={daysBetween(s.range.start, today) / length} rtl={language === 'ar'} /></div>
+        <div className="flex items-end justify-between gap-3 px-6 pt-2 pb-5 text-sm">
+          <span className="text-note-soft">{f.date(s.range.start)}</span>
+          <span className="text-end">
+            <span className="block text-note-soft">{t('home.nextSalary')}</span>
+            <span className="font-semibold">{f.weekday(nextPay)} · {t('days', { count: days, n: f.num(days) })}</span>
+          </span>
         </div>
-        <p className={`mt-2 text-sm ${s.committedPct >= 0.9 ? 'text-warn' : 'text-muted'}`}>{t('home.committedPct', { pct: f.pct(s.committedPct) })}</p>
       </section>
 
       {missed.length > 0 && (
-        <section className="mt-6">
-          <h2 className="text-lg font-bold">{t('home.missed')}</h2>
-          <p className="mb-2 text-sm text-muted">{t('home.missedHint')}</p>
-          <ul className="card divide-y divide-line">
+        <>
+          <Heading>{t('home.missed')}</Heading>
+          <ul className="card py-1">
             {missed.map((d) => (
               <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} />
             ))}
           </ul>
-        </section>
+          <p className="mt-2 px-1 text-sm text-muted">{t('home.missedHint')}</p>
+        </>
       )}
 
-      <div className="mt-6 mb-2 flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-bold">{t('home.due')}</h2>
-        {s.due.length > 0 && <p className="text-sm text-muted">{t('home.paidOf', { paid: f.num(paidCount), total: f.num(s.due.length) })}</p>}
-      </div>
-      {s.due.length === 0 && <p className="card p-4 text-muted">{t('home.nothingDue')}</p>}
-      <div className="space-y-2">
-        {group(s.due).map(([key, items]) => {
-          const allPaid = items.every((d) => d.paid)
-          return (
-            <div key={key} className="card">
-              {items.length > 1 && (
-                <div className="flex items-center justify-between gap-3 border-b border-line ps-4">
-                  <p className="min-w-0 truncate text-sm font-semibold">
-                    <bdi>{key}</bdi> · {f.money(items.reduce((x, d) => x + d.amount, 0))}
-                  </p>
-                  {!items.every((d) => d.autoPaid) && (
-                    <button className="min-h-11 shrink-0 px-4 text-sm font-semibold text-teal" onClick={() => toggleGroup(items)}>
-                      {t(allPaid ? 'home.undoAll' : 'home.payAll')}
-                    </button>
-                  )}
-                </div>
-              )}
-              <ul className="divide-y divide-line">
-                {items.map((d) => <DueRow key={d.commitment.id} item={d} onOpen={() => setOpen(d.commitment.id)} />)}
-              </ul>
-            </div>
-          )
-        })}
-      </div>
+      <Heading end={unpaid.length > 0 && f.money(total(unpaid))}>{t('home.left')}</Heading>
+      {unpaid.length === 0 ? (
+        <p className="card p-5 text-muted">{t(paid.length ? 'home.allPaid' : 'home.nothingDue')}</p>
+      ) : (
+        <ul className="card py-1">
+          {group(unpaid).map(([key, items]) =>
+            items.length === 1
+              ? <DueRow key={key} item={items[0]!} onOpen={() => setOpen(items[0]!.commitment.id)} />
+              : <Group key={key} name={key} items={items} onOpen={setOpen} />)}
+        </ul>
+      )}
+
+      {paid.length > 0 && (
+        <details className="card group mt-3">
+          <summary className="flex min-h-14 cursor-pointer items-center gap-2 px-5">
+            <span className="flex-1 font-semibold">{t('home.paid', { count: paid.length, n: f.num(paid.length) })}</span>
+            <Money value={total(paid)} className="text-muted" />
+            <ChevronDown size={18} className="text-muted group-open:rotate-180" aria-hidden />
+          </summary>
+          <ul className="pb-1">
+            {paid.map((d) => <DueRow key={d.commitment.id} item={d} onOpen={() => setOpen(d.commitment.id)} />)}
+          </ul>
+        </details>
+      )}
+
+      {netSalary > 0 && (
+        <>
+          <Heading end={<Money value={netSalary} />}>{t('home.split')}</Heading>
+          <SalarySplit due={s.due} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct} />
+        </>
+      )}
       {open && <CommitmentSheet id={open} onClose={() => setOpen(null)} />}
     </>
   )
 }
 
-const Line = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex justify-between gap-3"><dt className="text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>
-)
+function Group({ name, items, onOpen }: { name: string; items: DueItem[]; onOpen: (id: string) => void }) {
+  const { t } = useTranslation()
+  const f = useFormat()
+  const { pay } = usePay()
+  const [open, setOpen] = useState(false)
+  const overdue = items.some((d) => d.overdue)
+  return (
+    <li>
+      <div className="flex items-center">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 ps-4 text-start">
+          <Tile category={items[0]!.commitment.category} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 font-semibold">
+              <span className="truncate">{name}</span>
+              <ChevronDown size={17} className={`shrink-0 text-muted ${open ? 'rotate-180' : ''}`} aria-hidden />
+            </span>
+            <span className={`block text-sm ${overdue ? 'text-warn' : 'text-muted'}`}>
+              {overdue && `${t('item.overdue')} · `}{f.date(items[0]!.dueDate)} · {t('home.items', { count: items.length, n: f.num(items.length) })}
+            </span>
+          </span>
+          <Money value={total(items)} className="font-semibold" />
+        </button>
+        <PayButton paid={false} warn={overdue} label={t('home.payAll', { name })} onClick={() => pay(items, name)} />
+      </div>
+      {open && <ul>{items.map((d) => <DueRow key={d.commitment.id} item={d} inGroup onOpen={() => onOpen(d.commitment.id)} />)}</ul>}
+    </li>
+  )
+}
