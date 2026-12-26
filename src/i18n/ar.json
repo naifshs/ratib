@@ -68,8 +68,8 @@
     "monthly": "شهري", "bimonthly": "كل شهرين", "quarterly": "كل 3 أشهر", "semiannual": "كل 6 أشهر", "annual": "سنوي", "one_time": "مرة واحدة"
   },
   "spend": {
-    "groceries": "مقاضي", "restaurants": "مطاعم", "fuel": "بنزين", "transport": "مواصلات", "housing": "سكن", "utilities": "كهرباء وماء",
-    "telecom": "اتصالات", "health": "صحة", "education": "تعليم", "shopping": "تسوق", "entertainment": "ترفيه", "travel": "سفر",
-    "family": "العائلة", "personal": "شخصي", "savings": "ادخار", "loan": "قروض", "other": "أخرى"
+    "housing": "سكن", "loan": "قروض", "family": "أسرة", "savings": "ادخار", "groceries": "مقاضي", "restaurants": "مطاعم",
+    "shopping": "تسوق", "fuel": "وقود", "car": "سيارة", "telecom": "اتصالات وإنترنت", "utilities": "كهرباء وماء", "subscriptions": "اشتراكات",
+    "entertainment": "ترفيه", "health": "صحة", "education": "تعليم", "travel": "سفر", "devices": "أجهزة", "gifts": "هدايا ومناسبات", "other": "أخرى"
   }
 }

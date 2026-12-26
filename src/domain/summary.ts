@@ -27,7 +27,8 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   }))
 
   const freeMoney = round2(netSalary - committed - cashAvailable)
-  const budgeted = new Set(s.budgets.map((b) => b.spendType))
+  // A budget of 0 sets nothing aside, so spending there still comes out of free money.
+  const budgeted = new Set(s.budgets.filter((b) => b.monthlyAmount > 0).map((b) => b.spendType))
   const unbudgetedSpending = round2(sum(
     s.expenses.filter((e) => cycleIndex(e.date, payday) === cycle && !budgeted.has(e.spendType)),
     (e) => e.amount,

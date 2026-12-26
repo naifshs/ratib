@@ -9,8 +9,8 @@ export type Frequency = (typeof FREQUENCIES)[number]
 
 /** Suggested spend types. Any other text is allowed and is shown as written. */
 export const SPEND_TYPES = [
-  'groceries', 'restaurants', 'fuel', 'transport', 'housing', 'utilities', 'telecom', 'health',
-  'education', 'shopping', 'entertainment', 'travel', 'family', 'personal', 'savings', 'loan', 'other',
+  'housing', 'loan', 'family', 'savings', 'groceries', 'restaurants', 'shopping', 'fuel', 'car', 'telecom',
+  'utilities', 'subscriptions', 'entertainment', 'health', 'education', 'travel', 'devices', 'gifts', 'other',
 ] as const
 
 export type Language = 'ar' | 'en'

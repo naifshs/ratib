@@ -125,6 +125,13 @@ describe('money', () => {
     }), NOW, TODAY)
     expect(r).toMatchObject({ freeMoney: 8700, unbudgetedSpending: 0, daysLeft: 29, dailyAllowance: 300 })
   })
+  it('spending under a zero budget counts as unbudgeted', () => {
+    const r = summarize(state({
+      budgets: [{ spendType: 'restaurants', monthlyAmount: 0 }],
+      expenses: [{ id: '1', date: TODAY, spendType: 'restaurants', amount: 290, description: '', method: '', smsId: null }],
+    }), NOW, TODAY)
+    expect(r.unbudgetedSpending).toBe(290)
+  })
   it('flags a commitment that is also a budget, except Tabby/Tamara', () => {
     const budgets = [{ spendType: 'fuel', monthlyAmount: 400 }]
     expect(overlapsBudget({ category: 'bill', spendType: 'fuel' }, budgets)).toBe(true)

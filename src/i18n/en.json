@@ -66,8 +66,8 @@
     "monthly": "Monthly", "bimonthly": "Every 2 months", "quarterly": "Every 3 months", "semiannual": "Every 6 months", "annual": "Yearly", "one_time": "One time"
   },
   "spend": {
-    "groceries": "Groceries", "restaurants": "Restaurants", "fuel": "Fuel", "transport": "Transport", "housing": "Housing", "utilities": "Utilities",
-    "telecom": "Telecom", "health": "Health", "education": "Education", "shopping": "Shopping", "entertainment": "Entertainment", "travel": "Travel",
-    "family": "Family", "personal": "Personal", "savings": "Savings", "loan": "Loans", "other": "Other"
+    "housing": "Housing", "loan": "Loans", "family": "Family", "savings": "Savings", "groceries": "Groceries", "restaurants": "Restaurants",
+    "shopping": "Shopping", "fuel": "Fuel", "car": "Car", "telecom": "Phone and internet", "utilities": "Electricity and water", "subscriptions": "Subscriptions",
+    "entertainment": "Entertainment", "health": "Health", "education": "Education", "travel": "Travel", "devices": "Devices", "gifts": "Gifts and occasions", "other": "Other"
   }
 }
