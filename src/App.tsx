@@ -10,6 +10,7 @@ import CommitmentForm from './screens/CommitmentForm'
 import Forecast from './screens/Forecast'
 import Home from './screens/Home'
 import Login from './screens/Login'
+import Messages from './screens/Messages'
 import Settings from './screens/Settings'
 import { useStore } from './store'
 
@@ -88,6 +89,7 @@ function Shell() {
           <Route path="/add" element={<CommitmentForm key="add" />} />
           <Route path="/edit/:id" element={<CommitmentForm key={pathname} />} />
           <Route path="/forecast" element={<Forecast />} />
+          <Route path="/messages" element={<Messages />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

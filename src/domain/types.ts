@@ -33,6 +33,8 @@ export interface Settings {
   savingsTargetPct: number
   language: Language
   digits: Digits
+  /** file purchases from merchants the user already confirmed without asking */
+  autoConfirm: boolean
 }
 
 export interface Commitment {
@@ -63,6 +65,8 @@ export interface Payment {
   cycleIndex: number
   paidAt: string
   actualAmount: number
+  /** the bank message that recorded it, if any */
+  smsId: string | null
 }
 
 export interface DailyExpense {
@@ -79,4 +83,32 @@ export interface DailyExpense {
 export interface Budget {
   spendType: string
   monthlyAmount: number
+}
+
+export type SmsKind = 'purchase' | 'bill_payment' | 'transfer_out' | 'transfer_in' | 'refund' | 'declined' | 'unknown'
+
+/** A bank message, already masked and parsed by the ingest-sms function */
+export interface SmsMessage {
+  id: string
+  receivedAt: string
+  sender: string
+  redactedText: string
+  kind: SmsKind
+  amount: number | null
+  currency: string | null
+  merchant: string | null
+  occurredOn: string | null
+  status: 'pending' | 'confirmed' | 'ignored'
+}
+
+export interface MerchantRule {
+  /** merchantKey() of the merchant's name */
+  merchantPattern: string
+  spendType: string
+}
+
+export interface IngestToken {
+  id: string
+  createdAt: string
+  lastUsedAt: string | null
 }

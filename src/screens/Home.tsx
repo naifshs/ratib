@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, MessageSquareText } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -37,6 +37,7 @@ export default function Home() {
   const missed = missedItems(state.commitments, state.payments, today, payday)
   const unpaid = s.due.filter((d) => !d.paid)
   const paid = s.due.filter((d) => d.paid)
+  const waiting = state.messages.filter((m) => m.status === 'pending').length
   // On a Saturday payday the cycle has started but its own salary comes on Sunday.
   const nextPay = [cycle, cycle + 1].map((c) => salaryDate(c, payday)).find((d) => d >= today)!
   const days = daysBetween(today, nextPay)
@@ -76,6 +77,15 @@ export default function Home() {
           </span>
         </div>
       </section>
+
+      {waiting > 0 && (
+        <Link to="/messages" className="card mt-3 flex min-h-16 items-center gap-3 px-5">
+          <MessageSquareText size={22} strokeWidth={1.8} className="text-main" aria-hidden />
+          <span className="flex-1 font-semibold">{t('sms.title')}</span>
+          <span className="text-muted">{t('sms.waiting', { count: waiting, n: f.num(waiting) })}</span>
+          <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+        </Link>
+      )}
 
       {missed.length > 0 && (
         <>

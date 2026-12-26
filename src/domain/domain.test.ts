@@ -17,7 +17,7 @@ const make = (o: Partial<Commitment>): Commitment => ({
   archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const pay = (commitmentId: string, cycle: number, actualAmount: number): Payment =>
-  ({ id: `${commitmentId}-${cycle}`, commitmentId, cycleIndex: cycle, paidAt: TODAY, actualAmount })
+  ({ id: `${commitmentId}-${cycle}`, commitmentId, cycleIndex: cycle, paidAt: TODAY, actualAmount, smsId: null })
 
 const A = make({ id: 'A', amount: 1000, installments: 60, firstDueDate: '2025-11-27' })
 const B = make({ id: 'B', amount: 2000, installments: 36, firstDueDate: '2027-11-27' })

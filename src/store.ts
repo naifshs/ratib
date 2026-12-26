@@ -1,10 +1,13 @@
 import { create } from 'zustand'
 import { toISO } from './domain/cycle'
 import { BUILT_IN, optionsToSave } from './domain/options'
-import type { Budget, Commitment, DailyExpense, ListOption, OptionKind, Payment, Settings } from './domain/types'
+import { autoSpendType, messageDate } from './domain/sms'
+import type {
+  Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
+} from './domain/types'
 import * as api from './lib/api'
 
-const DEFAULTS: Settings = { payday: 27, netSalary: 0, savingsTargetPct: 10, language: 'ar', digits: 'latn' }
+const DEFAULTS: Settings = { payday: 27, netSalary: 0, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false }
 
 interface Data {
   settings: Settings
@@ -13,6 +16,11 @@ interface Data {
   budgets: Budget[]
   expenses: DailyExpense[]
   options: ListOption[]
+  rules: MerchantRule[]
+  /** every pending bank message, and the latest handled ones */
+  messages: SmsMessage[]
+  /** the working ingest token, without its value */
+  token: IngestToken | null
 }
 
 interface Toast {
@@ -41,9 +49,17 @@ interface Store extends Data {
   unpay: (ids: string[]) => Promise<boolean>
   /** The ids of payments recorded for these commitments and cycles */
   paymentIds: (entries: { commitmentId: string; cycleIndex: number }[]) => string[]
+  /** Marks a bank message as handled together with what it records. */
+  confirmMessage: (id: string, effects: api.SmsEffects) => Promise<boolean>
+  ignoreMessage: (id: string) => Promise<boolean>
+  /** Takes back what a message recorded and puts it on the pending list again. */
+  reopenMessage: (id: string) => Promise<boolean>
+  /** Stops the old token and returns a new one, or null if that failed. */
+  createToken: () => Promise<string | null>
+  revokeToken: () => Promise<boolean>
 }
 
-const EMPTY: Data = { settings: DEFAULTS, commitments: [], payments: [], budgets: [], expenses: [], options: [] }
+const EMPTY: Data = { settings: DEFAULTS, commitments: [], payments: [], budgets: [], expenses: [], options: [], rules: [], messages: [], token: null }
 const now = () => toISO(new Date())
 
 const merge = (old: ListOption[], rows: ListOption[]) =>
@@ -71,6 +87,25 @@ export const useStore = create<Store>()((set, get) => {
     }
   }
 
+  const withStatus = (id: string, status: SmsMessage['status']) =>
+    get().messages.map((m) => (m.id === id ? { ...m, status } : m))
+
+  let filing = false
+  /** Files purchases from known merchants, if the user turned that on. */
+  async function fileKnown() {
+    if (filing || !get().settings.autoConfirm) return
+    filing = true
+    for (const m of get().messages) {
+      const spendType = autoSpendType(m, get(), get().rules, get().today)
+      if (spendType === null) continue
+      const saved = await get().confirmMessage(m.id, { expense: {
+        id: crypto.randomUUID(), date: messageDate(m), description: m.merchant!, spendType, amount: m.amount!, method: '', smsId: m.id,
+      } })
+      if (!saved) break
+    }
+    filing = false
+  }
+
   return {
     ...EMPTY,
     today: now(),
@@ -87,6 +122,7 @@ export const useStore = create<Store>()((set, get) => {
         const data = await api.loadAll(today, DEFAULTS)
         if (seen !== writes) return void setTimeout(() => void get().load(), 500)
         set({ ...data, status: 'ready' })
+        void fileKnown()
       } catch {
         // Keep showing data that is already on screen
         if (get().status !== 'ready') set({ status: 'error' })
@@ -100,6 +136,7 @@ export const useStore = create<Store>()((set, get) => {
       const paydayChanged = settings.payday !== get().settings.payday
       const ok = await commit({ settings }, () => api.saveSettings(settings, paydayChanged))
       if (ok && paydayChanged) await get().load()
+      if (ok) void fileKnown()
       return ok
     },
     saveCommitments: (list) => {
@@ -126,9 +163,10 @@ export const useStore = create<Store>()((set, get) => {
       const existing = get().payments
       const same = (a: Payment, b: { commitmentId: string; cycleIndex: number }) =>
         a.commitmentId === b.commitmentId && a.cycleIndex === b.cycleIndex
-      const added = entries.map((e): Payment => ({
-        ...e, id: existing.find((p) => same(p, e))?.id ?? crypto.randomUUID(), paidAt: get().today,
-      }))
+      const added = entries.map((e): Payment => {
+        const old = existing.find((p) => same(p, e))
+        return { ...e, id: old?.id ?? crypto.randomUUID(), paidAt: get().today, smsId: old?.smsId ?? null }
+      })
       return commit(
         { payments: [...existing.filter((p) => !entries.some((e) => same(p, e))), ...added] },
         () => api.savePayments(added),
@@ -139,5 +177,32 @@ export const useStore = create<Store>()((set, get) => {
       .map((p) => p.id),
     unpay: (ids) =>
       commit({ payments: get().payments.filter((p) => !ids.includes(p.id)) }, () => api.deletePayments(ids)),
+
+    confirmMessage: (id, effects) => {
+      const { payments, expenses, rules } = get()
+      const isNew = (p: Payment) => !payments.some((x) => x.commitmentId === p.commitmentId && x.cycleIndex === p.cycleIndex)
+      const { rule } = effects
+      return commit({
+        messages: withStatus(id, 'confirmed'),
+        payments: [...payments, ...(effects.payments ?? []).filter(isNew)],
+        expenses: effects.expense ? [...expenses, effects.expense] : expenses,
+        rules: rule ? [...rules.filter((r) => r.merchantPattern !== rule.merchantPattern), rule] : rules,
+      }, () => api.confirmSms(id, effects))
+    },
+    ignoreMessage: (id) => commit({ messages: withStatus(id, 'ignored') }, () => api.ignoreSms(id)),
+    reopenMessage: (id) =>
+      commit({
+        messages: withStatus(id, 'pending'),
+        payments: get().payments.filter((p) => p.smsId !== id),
+        expenses: get().expenses.filter((e) => e.smsId !== id),
+      }, () => api.reopenSms(id)),
+
+    createToken: async () => {
+      let token: string | null = null
+      const ok = await commit({}, async () => { token = await api.createToken() })
+      if (ok) await get().load()
+      return ok ? token : null
+    },
+    revokeToken: () => commit({ token: null }, () => api.revokeTokens()),
   }
 })

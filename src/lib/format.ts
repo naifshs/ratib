@@ -17,6 +17,7 @@ export function useFormat() {
     const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })
     const monthOnly = new Intl.DateTimeFormat(locale, { month: 'long' })
+    const time = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
     const currency = language === 'ar' ? 'ر.س' : 'SAR'
     return {
       currency,
@@ -28,6 +29,8 @@ export function useFormat() {
       month: (iso: string) => month.format(parseISO(iso)),
       weekday: (iso: string) => weekday.format(parseISO(iso)),
       monthOnly: (iso: string) => monthOnly.format(parseISO(iso)),
+      /** a moment, in the phone's own time zone */
+      dateTime: (timestamp: string) => time.format(new Date(timestamp)),
       /** Built-in list values are translated; the user's own are shown as written. */
       option: (kind: OptionKind, value: string) =>
         kind === 'spendType' && BUILT_IN.spendType.includes(value) ? t(`spend.${value}`)

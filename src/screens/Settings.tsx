@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import BankSettings from '../components/BankSettings'
 import ListSheet from '../components/ListSheet'
 import { Heading, Segments } from '../components/ui'
 import { isActive, listOptions, payGroups } from '../domain/options'
@@ -53,6 +54,8 @@ export default function Settings() {
         {message && <p role="status" className={message === 'saved' ? 'text-main' : 'text-warn'}>{t(`settings.${message}`)}</p>}
         <button className="btn-main w-full">{t('save')}</button>
       </form>
+
+      <BankSettings />
 
       <Heading>{t('settings.lists')}</Heading>
       <ul className="card py-1">

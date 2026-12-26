@@ -37,7 +37,7 @@ export function Sheet({ title, action, onClose, tall, children }: {
   useEffect(() => { ref.current?.showModal() }, [])
   const close = () => ref.current?.close()
   return createPortal(
-    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) close() }}
+    <dialog ref={ref} onClose={(e) => { if (e.target === ref.current) onClose() /* not a sheet opened from this one */ }} onClick={(e) => { if (e.target === ref.current) close() }}
       className={`mx-auto mt-auto mb-0 w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[2rem] bg-card text-ink backdrop:bg-[#0b1412]/55 ${
         tall ? 'h-[88dvh] max-h-[88dvh]' : 'max-h-[90dvh]'}`}>
       <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">

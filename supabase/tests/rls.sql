@@ -94,4 +94,71 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 do $$ begin
   if (select spend_type || monthly_amount from budgets) <> 'fuel7.00' then raise exception 'renamed another user''s rows'; end if;
 end $$;
+
+-- Bank messages: only the function's own role can store them, and only with a working token
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.fails($$select public.ingest_sms('hash')$$);
+set role anon;
+select pg_temp.fails($$select public.ingest_sms('hash')$$);
+select pg_temp.fails($$select public.reopen_sms('20000000-0000-0000-0000-000000000001')$$);
+set role service_role;
+create function pg_temp.msg(h text, k text default 'purchase', at timestamptz default now()) returns jsonb language sql as $$
+  select jsonb_build_object('received_at', at, 'sender', 'Bank', 'redacted_text', 'x', 'kind', k, 'amount', 25,
+    'currency', 'SAR', 'merchant', 'Cafe', 'occurred_on', null, 'content_hash', h) $$;
+create function pg_temp.gives(want text, token text, message jsonb default null) returns void language plpgsql as $$
+declare got text := public.ingest_sms(token, message);
+begin
+  if got <> want then raise exception 'expected %, got %', want, got; end if;
+end $$;
+select pg_temp.gives('bad_token', 'wrong');
+select pg_temp.gives('ok', 'hash');
+select pg_temp.gives('saved', 'hash', pg_temp.msg('m1'));
+select pg_temp.gives('duplicate', 'hash', pg_temp.msg('m1'));
+select pg_temp.gives('duplicate', 'hash', pg_temp.msg('m1', at => now() + interval '100 seconds'));
+select pg_temp.gives('saved', 'hash', pg_temp.msg('m1', at => now() - interval '3 minutes'));
+select pg_temp.gives('saved', 'hash', pg_temp.msg('m2', 'declined'));
+do $$ begin
+  if exists (select from public.sms_messages where user_id <> '00000000-0000-0000-0000-00000000000a')
+    or (select status from public.sms_messages where content_hash = 'm2') <> 'ignored'
+    or (select last_used_at from public.ingest_tokens) is null then raise exception 'ingest_sms went wrong'; end if;
+  -- 6 visits so far; the 31st within a minute is refused
+  for i in 1..24 loop perform pg_temp.gives('ok', 'hash'); end loop;
+  perform pg_temp.gives('rate_limited', 'hash');
+  update public.ingest_tokens set window_start = now() - interval '2 minutes';
+  perform pg_temp.gives('ok', 'hash');
+end $$;
+
+-- Another user cannot see, confirm or reopen A's messages, or revoke A's token
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.affects('select * from sms_messages', 0);
+select pg_temp.fails($$select public.confirm_sms('20000000-0000-0000-0000-000000000001')$$);
+select public.reopen_sms('20000000-0000-0000-0000-000000000001');
+select pg_temp.affects('update ingest_tokens set revoked_at = now()', 0);
+
+-- Confirming records everything once; reopening takes it all back
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.affects('select * from daily_expenses where sms_id is not null', 1);
+select public.reopen_sms('20000000-0000-0000-0000-000000000001');
+select pg_temp.affects('select * from daily_expenses', 0);
+select public.confirm_sms('20000000-0000-0000-0000-000000000001',
+  '{"id":"30000000-0000-0000-0000-000000000001","date":"2026-01-02","description":"Cafe","spend_type":"food","amount":25,"method":""}',
+  '[{"id":"30000000-0000-0000-0000-000000000002","commitment_id":"10000000-0000-0000-0000-000000000001","cycle_index":24313,"paid_at":"2026-01-02","actual_amount":1},
+    {"id":"30000000-0000-0000-0000-000000000003","commitment_id":"10000000-0000-0000-0000-000000000001","cycle_index":24400,"paid_at":"2026-01-02","actual_amount":90}]',
+  'cafe', 'food');
+select pg_temp.fails($$select public.confirm_sms('20000000-0000-0000-0000-000000000001')$$);
+do $$ begin
+  if (select count(*) from daily_expenses) <> 1 or (select spend_type from merchant_rules where merchant_pattern = 'cafe') <> 'food'
+    or (select sum(actual_amount) from payments) <> 390 then raise exception 'confirm_sms went wrong'; end if;
+end $$;
+select public.reopen_sms('20000000-0000-0000-0000-000000000001');
+select pg_temp.affects('select * from daily_expenses', 0);
+select pg_temp.affects('select * from payments', 3);
+select pg_temp.affects($$select * from sms_messages where status = 'pending'$$, 3);
+
+-- A revoked token is refused
+update ingest_tokens set revoked_at = now();
+set role service_role;
+select pg_temp.gives('bad_token', 'hash');
+select pg_temp.gives('bad_token', 'hash', pg_temp.msg('m9'));
 select 'RLS tests passed' as result;
