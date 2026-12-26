@@ -4,14 +4,13 @@ on:
     branches: [shortcut-signing]
 permissions:
   contents: read
+concurrency:
+  group: shortcuts-test
+  cancel-in-progress: true
 jobs:
   sign:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+    runs-on: xcode-27
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -24,10 +23,12 @@ jobs:
           ls -l signed; for f in signed/*; do head -c 4 "$f"; echo " $f"; done
       - if: always()
         run: |
-          find ~/Library/Shortcuts /System/Library/PrivateFrameworks/{ToolKit,WorkflowKit}* -name '*.sqlite' 2>/dev/null | head
-          for d in $(find ~/Library/Shortcuts /System/Library -name 'Tools*.sqlite' 2>/dev/null | head -3); do echo "DB $d"; sqlite3 "$d" ".tables" | head -20; sqlite3 -header "$d" "select * from Triggers where id like '%essage%'" | head -c 1500; sqlite3 -header "$d" "select * from TriggerParameters where triggerId like '%essage%'" 2>&1 | strings | head -30; done
+          clang -fobjc-arc -framework Foundation shortcuts/inspect.m -o inspect && ./inspect
+          for d in $(find ~/Library/Shortcuts /System/Library/PrivateFrameworks -name '*.sqlite' 2>/dev/null | grep -i tool | head -3); do echo "DB $d"
+            sqlite3 "$d" ".schema TriggerParameters"; sqlite3 -line "$d" "select * from TriggerParameters where triggerId like '%WFMessageTrigger%'" | head -c 3000
+          done
       - if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: signed-${{ matrix.os }}
+          name: signed
           path: signed
