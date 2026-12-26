@@ -1,6 +1,6 @@
-"""Builds the iPhone shortcuts as unsigned files. iOS only opens them after `shortcuts sign` on a Mac.
+"""Builds the iPhone shortcut as an unsigned file. iOS only opens it after `shortcuts sign` on a Mac.
 
-The files are public: they hold no token. The iPhone asks for it when the shortcut is added.
+The file is public: it holds no token. The iPhone asks for it when the shortcut is added.
 """
 import plistlib
 import sys
@@ -8,8 +8,7 @@ import uuid
 from pathlib import Path
 
 URL = 'https://utlbhvmnqfarvbwugxdr.supabase.co/functions/v1/ingest-sms'
-SENDER = 'رسائل راتب'
-MANUAL = 'سجّل مصروف'
+NAME = 'سجّل مصروف'  # the file's name becomes the shortcut's name, which Siri listens for
 # Messages with these words never leave the iPhone. The server rejects codes too.
 CODES = ['رمز', 'OTP']
 HERE = '\ufffc'  # stands for a variable inside a text
@@ -53,14 +52,24 @@ def action(kind, name=None, **params):
     return {'WFWorkflowActionIdentifier': f'is.workflow.actions.{kind}', 'WFWorkflowActionParameters': params}
 
 
-def when(name, variable, condition, then, **params):
+def when(name, variable, condition, then, otherwise=(), **params):
     group = {'GroupingIdentifier': uid(name)}
     return [
         action('conditional', **group, WFControlFlowMode=0, WFCondition=condition,
                WFInput={'Type': 'Variable', 'Variable': value(variable)}, **params),
         *then,
+        *([action('conditional', **group, WFControlFlowMode=1), *otherwise] if otherwise else []),
         action('conditional', name + '-end', **group, WFControlFlowMode=2),
     ]
+
+
+def save(name, label, variable):
+    return action('setvariable', WFVariableName=variable['VariableName'], WFInput=value(out(name, label)))
+
+
+# What a new shortcut accepts by default
+ACCEPTS = ['AppStoreApp', 'Article', 'Contact', 'Date', 'EmailAddress', 'GenericFile', 'Image', 'iTunesProduct', 'Location',
+           'DCMapsLink', 'AVAsset', 'PDF', 'PhoneNumber', 'RichText', 'SafariWebPage', 'String', 'URL']
 
 
 def workflow(actions, glyph, color, questions=()):
@@ -73,7 +82,7 @@ def workflow(actions, glyph, color, questions=()):
         'WFWorkflowHasShortcutInputVariables': any('ExtensionInput' in str(a) for a in actions),
         'WFWorkflowIcon': {'WFWorkflowIconGlyphNumber': glyph, 'WFWorkflowIconStartColor': color},
         'WFWorkflowImportQuestions': list(questions),
-        'WFWorkflowInputContentItemClasses': ['WFStringContentItem', 'WFRichTextContentItem', 'WFGenericFileContentItem'],
+        'WFWorkflowInputContentItemClasses': [f'WF{x}ContentItem' for x in ACCEPTS],
         'WFWorkflowOutputContentItemClasses': [],
         'WFQuickActionSurfaces': [],
         'WFWorkflowTypes': [],
@@ -81,37 +90,37 @@ def workflow(actions, glyph, color, questions=()):
 
 
 CONTAINS, HAS_NO_VALUE = 99, 101
-TOKEN, MESSAGE, REPLY = out('token', 'Text'), out('message', 'Text'), out('reply', 'Contents of URL')
-SAYS = {**REPLY, 'Aggrandizements': [{'Type': 'WFDictionaryValueVariableAggrandizement', 'DictionaryKey': 'message'}]}
+MESSAGE = {'Type': 'Variable', 'VariableName': 'الرسالة'}
 
-sender = workflow([
+shortcut = workflow([
     action('gettext', 'token', WFTextActionText=''),
-    action('gettext', 'message', WFTextActionText=text('{}', INPUT)),
+    # An automation passes the bank's message. Without one, a person or Siri started the shortcut: ask.
+    *when('by-hand', INPUT, HAS_NO_VALUE, [
+        action('ask', 'amount', WFAskActionPrompt='كم المبلغ؟', WFInputType='Number'),
+        action('ask', 'what', WFAskActionPrompt='على ماذا؟', WFInputType='Text'),
+        action('gettext', 'expense', WFTextActionText=text('سجل مصروف: {} ريال لدى {}',
+               out('amount', 'Provided Input'), out('what', 'Provided Input'))),
+        save('expense', 'Text', MESSAGE),
+    ], [
+        action('gettext', 'received', WFTextActionText=text('{}', INPUT)),
+        save('received', 'Text', MESSAGE),
+    ]),
     *(a for code in CODES for a in when(f'code-{code}', MESSAGE, CONTAINS, [action('exit')],
                                         WFConditionalActionString=code)),
     action('downloadurl', 'reply', WFURL=URL, WFHTTPMethod='POST', ShowHeaders=True,
-           WFHTTPHeaders=fields({'x-ingest-token': TOKEN}),
+           WFHTTPHeaders=fields({'x-ingest-token': out('token', 'Text')}),
            WFHTTPBodyType='JSON', WFJSONValues=fields({'text': MESSAGE})),
-    # Tapped by hand: say whether the connection works
-    *when('by-hand', INPUT, HAS_NO_VALUE, [
-        action('alert', WFAlertActionTitle='راتب', WFAlertActionMessage=text('{}', SAYS), WFAlertActionCancelButtonShown=False),
+    *when('answer', INPUT, HAS_NO_VALUE, [
+        action('getvalueforkey', 'says', WFInput=value(out('reply', 'Contents of URL')),
+               WFGetDictionaryValueType='Value', WFDictionaryKey='message'),
+        action('showresult', Text=text('{}', out('says', 'Dictionary Value'))),
     ]),
 ], 59412, 0x1D6353FF, [
     {'ActionIndex': 0, 'Category': 'Parameter', 'ParameterKey': 'WFTextActionText', 'DefaultValue': '',
      'Text': 'الصق الرمز السري من راتب'},
 ])
 
-manual = workflow([
-    action('ask', 'amount', WFAskActionPrompt='كم المبلغ؟', WFInputType='Number'),
-    action('ask', 'what', WFAskActionPrompt='على ماذا؟', WFInputType='Text'),
-    action('gettext', 'expense', WFTextActionText=text('سجل مصروف: {} ريال لدى {}',
-           out('amount', 'Provided Input'), out('what', 'Provided Input'))),
-    action('runworkflow', WFWorkflowName=SENDER, WFInput=value(out('expense', 'Text')),
-           WFWorkflow={'workflowName': SENDER, 'isSelf': False}),
-], 59412, 0x1D6353FF)
-
 if __name__ == '__main__':
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    for name, content in {'ratib-messages': sender, 'ratib-expense': manual}.items():
-        (folder / f'{name}.shortcut').write_bytes(plistlib.dumps(content, fmt=plistlib.FMT_BINARY))
+    (folder / f'{NAME}.shortcut').write_bytes(plistlib.dumps(shortcut, fmt=plistlib.FMT_BINARY))
