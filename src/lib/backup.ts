@@ -57,6 +57,7 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
         const row = (name: string, kind: string, value: number, amount: number): Row =>
           [day(cycleRange(s.fromCycle, payday).start), t(`salary.reason.${s.reason}`), name, kind, value, amount]
         return [
+          ...(s.position ? [row(t('salary.scale'), t(`salary.rank.${s.position.rank}`), s.position.level, s.position.step)] : []),
           row(t('salary.basic'), t('salary.kind.fixed'), s.basic, s.basic),
           ...(usesGrade(s.items) ? [row(t('salary.grade'), '', gradeOf(s), gradeOf(s))] : []),
           ...s.items.map((i) => row(i.name, t(`salary.kind.${i.kind}`), i.value, itemAmount(i, s, s.fromCycle))),

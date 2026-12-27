@@ -467,7 +467,7 @@
     "raise": "Increase",
     "items": "Allowances and deductions",
     "newItem": "New item",
-    "addItem": "Add item",
+    "addItem": "Add an allowance or deduction",
     "removeItem": "Remove item",
     "itemName": "Item name",
     "type": "Type",
@@ -500,7 +500,7 @@
     "years_one": "year",
     "years_other": "{{n}} years",
     "changesEvery": "Changes every {{every}}, next {{month}}",
-    "partsHint": "Tap any item to update it and choose the month it applies from.",
+    "partsHint": "Tap any item to update or stop it, and choose the month it applies from.",
     "raisePercent": "Increase (%)",
     "newValue": {
       "fixed": "New amount",
@@ -517,6 +517,32 @@
     "plusNone": "Nothing",
     "percentOfGrade": "{{n}}% of the first step of level",
     "percentOfPlus": "{{n}}% of the first step with {{plus}}",
-    "percentOfTotal": "{{n}}% of the total"
+    "percentOfTotal": "{{n}}% of the total",
+    "rank": {
+      "specialist": "Specialist",
+      "senior": "Senior specialist",
+      "consultant": "Consultant specialist"
+    },
+    "rankLabel": "Rank",
+    "level": "Level",
+    "levelN": "Level {{n}}",
+    "step": "Step",
+    "stepN": "Step {{n}}",
+    "stepBasic": "Step and basic salary",
+    "scale": "Pay scale",
+    "scaleHint": "Tap to change the rank, level or step.",
+    "nearest": "This is the nearest step that does not pay less than your basic salary. Change it if your decision says otherwise.",
+    "scarcityHint": "The usual percentage for {{rank}} is {{n}}%. Change it if yours is different.",
+    "auto": "Added automatically",
+    "off": "Off",
+    "nextIncrement": "Next increment",
+    "basicFrom": "How the basic salary is set",
+    "fromScale": "From the scale",
+    "typedBasic": "Typed",
+    "raises": "Coming raises",
+    "raisesHint": "Calculated from the scale. If a new level is late, tap its month and correct it.",
+    "itemExists": "There is already an item named “{{name}}”. Tap it in the salary details to change it.",
+    "stop": "Stop it from {{month}}",
+    "stopped": "Stopped {{name}}"
   }
 }

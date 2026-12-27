@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cycleIndex, cycleRange } from '../domain/cycle'
 import { round2 } from '../domain/round'
-import { nextReview, type Review } from '../domain/salary'
+import { nextJanuary, nextReview, type Review } from '../domain/salary'
+import { LEVELS, nearest, RANKS, stepPay, STEPS, type Position } from '../domain/scale'
 import { useFormat } from '../lib/format'
 import { parseAmount } from '../lib/number'
 import { useStore } from '../store'
@@ -94,6 +95,59 @@ export function ReviewField({ value, from, onChange }: { value: Review | null; f
             onChange={(next) => { setPicked(true); onChange({ ...value, next }) }} />
         </>
       )}
+    </div>
+  )
+}
+
+/** The place on the pay scale. A new rank starts at its nearest step that does not pay less than now. */
+export function ScaleFields({ position, nearestTo, onChange }: {
+  position: Position; nearestTo: { position?: Position | null; basic: number }; onChange: (p: Position) => void
+}) {
+  const { t } = useTranslation()
+  const f = useFormat()
+  const { rank, level, step } = position
+  const option = (on: boolean) => `min-h-11 rounded-xl ${on ? 'bg-main font-semibold text-on-main' : 'bg-sunk'}`
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label={t('salary.rankLabel')} className="flex flex-wrap gap-2">
+        {RANKS.map((r) => (
+          <button key={r} type="button" className="chip" aria-pressed={r === rank}
+            onClick={() => { if (r !== rank) onChange(r === nearestTo.position?.rank ? nearestTo.position : nearest(r, nearestTo.basic)) }}>{t(`salary.rank.${r}`)}</button>
+        ))}
+      </div>
+      <div role="group" aria-label={t('salary.level')}>
+        <p className="mb-2 px-1 text-sm text-muted">{t('salary.level')}</p>
+        <div className="grid grid-cols-7 gap-1.5">
+          {LEVELS.map((l) => (
+            <button key={l} type="button" aria-label={t('salary.levelN', { n: f.num(l) })} aria-pressed={l === level} className={option(l === level)}
+              onClick={() => { if (l !== level) onChange({ rank, level: l, step: 1 }) }}>{f.num(l)}</button>
+          ))}
+        </div>
+      </div>
+      <div role="group" aria-label={t('salary.step')}>
+        <p className="mb-2 px-1 text-sm text-muted">{t('salary.stepBasic')}</p>
+        <div className="grid grid-cols-4 gap-1.5">
+          {STEPS.map((s) => (
+            <button key={s} type="button" aria-pressed={s === step} className={`${option(s === step)} py-2`} onClick={() => onChange({ rank, level, step: s })}>
+              <span className="block text-xs">{t('salary.stepN', { n: f.num(s) })}</span>
+              <span className="block tabular-nums">{f.num(stepPay({ rank, level, step: s }))}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Whether the scale's annual increment is added by itself, and with which salary next */
+export function IncrementField({ value, from, onChange }: { value: Review | null; from: number; onChange: (r: Review | null) => void }) {
+  const { t } = useTranslation()
+  return (
+    <div>
+      <p className="mb-2 px-1 text-sm text-muted">{t('salary.reason.increment')}</p>
+      <Segments label={t('salary.reason.increment')} value={value ? 'auto' : 'off'} options={[['auto', t('salary.auto')], ['off', t('salary.off')]]}
+        onChange={(v) => { if (v === 'off') onChange(null); else if (!value) onChange({ everyYears: 1, next: nextJanuary(from) }) }} />
+      {value && <MonthField label={t('salary.nextIncrement')} cycle={nextReview(value, from + 1)} onChange={(next) => onChange({ everyYears: 1, next })} />}
     </div>
   )
 }

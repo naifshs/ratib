@@ -6,7 +6,7 @@ import { Tile } from '../components/look'
 import { Heading, Money, Sheet } from '../components/ui'
 import { cycleIndex, cycleRange } from '../domain/cycle'
 import { forecast, TIGHT, upcomingChanges, type ForecastCycle } from '../domain/forecast'
-import { difference } from '../domain/salary'
+import { upcomingRaises } from '../domain/salary'
 import { round2 } from '../domain/summary'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
@@ -29,7 +29,7 @@ export default function Forecast() {
 
   const changes = upcomingChanges(commitments, today, payday)
   const now = cycleIndex(today, payday)
-  const raises = salaries.filter((s) => s.fromCycle > now && s.fromCycle < now + cycles.length).map((s) => ({ cycle: s.fromCycle, delta: difference(salaries, s) ?? 0 }))
+  const raises = upcomingRaises(salaries, now, cycles.length)
   const months = [...new Set([...raises, ...changes].map((c) => c.cycle))].sort((a, b) => a - b).map((cycle) => ({
     cycle, raise: raises.find((r) => r.cycle === cycle)?.delta, list: changes.filter((c) => c.cycle === cycle),
   }))

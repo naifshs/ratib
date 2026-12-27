@@ -4,20 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { cycleIndex, cycleRange, nextSalary } from '../domain/cycle'
 import { round2 } from '../domain/round'
 import {
-  gradeOf, ITEM_KINDS, itemAmount, netSalary, REASONS, salaryAt, salaryBefore, usesGrade, type Review, type Salary, type SalaryItem,
+  gradeOf, isScarcity, itemAmount, netSalary, newScarcity, nextJanuary, onScale, REASONS, salaryAt, salaryBefore, usesGrade, type Review, type Salary,
 } from '../domain/salary'
+import { nearest, type Position } from '../domain/scale'
 import { summarize } from '../domain/summary'
 import { useFormat, useSalaryFormat } from '../lib/format'
 import { parseAmount } from '../lib/number'
 import { useStore } from '../store'
-import { RaiseFields, ReviewField, SalaryFooter, StartField, TextField, typedValue, type Typed } from './SalaryFields'
+import ItemFields, { type Draft } from './ItemFields'
+import { IncrementField, RaiseFields, ReviewField, SalaryFooter, ScaleFields, StartField, TextField, typedValue, type Typed } from './SalaryFields'
 import { Money, Segments, Sheet } from './ui'
-
-/** An item while it is being typed */
-type Draft = Omit<SalaryItem, 'value'> & { value: string }
-
-/** An allowance that others can count from: a named percentage, such as working hours */
-const canAdd = (x: Draft) => x.kind === 'percent' && !x.deduction && !x.plus && !!x.name.trim()
 
 /** Records a new salary from a chosen month onward, or corrects a recorded one. */
 export default function SalarySheet({ salary: old, onClose }: { salary: Salary | null; onClose: () => void }) {
@@ -32,28 +28,35 @@ export default function SalarySheet({ salary: old, onClose }: { salary: Salary |
   // The first salary counts from this cycle, and an update from the next salary that has none yet.
   const [suggested] = useState(() => Array.from({ length: salaries.length + 2 }, (_, i) => (salaries.length ? next : now) + i)
     .filter((c) => !salaries.some((s) => s.fromCycle === c)).slice(0, 2))
-  const start = old ?? salaryAt(salaries, suggested[0]!)
-
   const [from, setFrom] = useState(old?.fromCycle ?? suggested[0]!)
+  // The fields show the salary of the chosen month until they are changed.
+  const start = old ?? salaryAt(salaries, from)
   const [reason, setReason] = useState<Salary['reason']>(old?.reason ?? (start ? 'increment' : 'first'))
-  const [typed, setTyped] = useState<Typed>({ by: 'value', text: String(start?.basic || '') })
+  const [typedBasic, setTyped] = useState<Typed | null>(null)
+  const typed: Typed = typedBasic ?? { by: 'value', text: String(start?.basic || '') }
   // null: the level stays as it was, or starts at the new basic salary after a promotion
   const [typedGrade, setTypedGrade] = useState(old?.grade ? String(old.grade) : null)
-  const [review, setReview] = useState<Review | null>(start?.review ?? null)
-  const [items, setItems] = useState<Draft[]>(() => (start?.items ?? []).map((i) => ({ ...i, value: String(i.value) })))
+  const [scaled = !!start?.position, setScaled] = useState<boolean>()
+  const [picked, setPicked] = useState<Position | null>(old?.position ?? null)
+  const [review = start?.review ?? null, setReview] = useState<Review | null>()
+  const [items = (start?.items ?? []).map((i): Draft => ({ ...i, value: String(i.value) })), setItems] = useState<Draft[]>()
   const [editing, setEditing] = useState<number | null>(null)
   const [showMissing, setShowMissing] = useState(false)
 
   const month = (cycle: number) => f.month(cycleRange(cycle, payday).start)
   const before = salaryBefore(salaries.filter((s) => s !== old), from)
-  const basic = typedValue(typed, before?.basic ?? null)
+  // On the scale the place sets the basic salary: the picked one, or the one expected in that month.
+  const expected = salaryAt(salaries.filter((s) => s !== old && s.fromCycle < from), from) ?? start
+  const place = expected?.position ?? nearest('specialist', expected?.basic ?? 0)
+  const position = scaled ? picked ?? place : null
+  const basic = position ? onScale(position).basic : typedValue(typed, before?.basic ?? null)
 
   const withGrade = usesGrade(items)
-  const grade = typedGrade !== null ? parseAmount(typedGrade) : before && reason !== 'promotion' ? gradeOf(before) : basic
+  const grade = position ? onScale(position).grade : typedGrade !== null ? parseAmount(typedGrade) : before && reason !== 'promotion' ? gradeOf(before) : basic
 
   const used = items.filter((i) => i.name.trim() || i.value.trim())
   const salary: Salary = {
-    fromCycle: from, reason, basic: basic ?? 0, grade: withGrade ? grade : start?.grade ?? null, review,
+    fromCycle: from, reason, basic: basic ?? 0, grade: withGrade || position ? grade : start?.grade ?? null, position, review,
     items: used.map((i) => ({ ...i, name: i.name.trim(), value: parseAmount(i.value) ?? 0 })),
   }
   const net = netSalary(salary, from)
@@ -82,11 +85,10 @@ export default function SalarySheet({ salary: old, onClose }: { salary: Salary |
     showToast({ text: t('salary.removed', { month: month(old.fromCycle) }), undo: () => setSalaries(salaries) })
     close()
   }
-  const change1 = (index: number, change: Partial<Draft>) => setItems(items.map((x, i) => (i === index ? { ...x, ...change } : x)))
-
   /** Percentages that add this allowance follow its new name. */
-  const rename = (index: number, name: string) => setItems(items.map((x, i) =>
-    i === index ? { ...x, name } : x.plus && x.plus === items[index]!.name.trim() ? { ...x, plus: name.trim() || undefined } : x))
+  const change1 = (index: number, change: Partial<Draft>) => setItems(items.map((x, i) =>
+    i === index ? { ...x, ...change }
+      : change.name !== undefined && x.plus && x.plus === items[index]!.name.trim() ? { ...x, plus: change.name.trim() || undefined } : x))
 
   return (
     <Sheet tall title={old ? t('salary.edit', { month: month(old.fromCycle) }) : t(start ? 'salary.update' : 'salary.add')} onClose={onClose}>
@@ -111,14 +113,32 @@ export default function SalarySheet({ salary: old, onClose }: { salary: Salary |
           )}
 
           <div className="space-y-4">
-            <RaiseFields typed={typed} before={before?.basic ?? null} onChange={setTyped} raiseLabel={t('salary.raise')} valueLabel={t('salary.basic')} />
-            {withGrade && (
-              <div>
-                <TextField label={t('salary.grade')} value={typedGrade ?? String(grade ?? '')} onChange={setTypedGrade} />
-                <p className="mt-2 px-1 text-sm text-muted">{t('salary.gradeHint')}</p>
-              </div>
+            <Segments label={t('salary.basicFrom')} value={scaled ? 'scale' : 'typed'} options={[['scale', t('salary.fromScale')], ['typed', t('salary.typedBasic')]]}
+              onChange={(v) => {
+                setScaled(v === 'scale')
+                if (v === 'typed') setTyped({ by: 'value', text: String(basic || '') })
+                else if (!review) setReview({ everyYears: 1, next: nextJanuary(from) })
+              }} />
+            {position ? (
+              <>
+                <ScaleFields position={position} nearestTo={{ position: place, basic: expected?.basic ?? 0 }} onChange={(p) => {
+                  setPicked(p)
+                  setItems(items.map((i) => (isScarcity(i) ? { ...i, value: String(newScarcity(parseAmount(i.value) ?? 0, position.rank, p.rank)) } : i)))
+                }} />
+                <IncrementField value={review} from={from} onChange={setReview} />
+              </>
+            ) : (
+              <>
+                <RaiseFields typed={typed} before={before?.basic ?? null} onChange={setTyped} raiseLabel={t('salary.raise')} valueLabel={t('salary.basic')} />
+                {withGrade && (
+                  <div>
+                    <TextField label={t('salary.grade')} value={typedGrade ?? String(grade ?? '')} onChange={setTypedGrade} />
+                    <p className="mt-2 px-1 text-sm text-muted">{t('salary.gradeHint')}</p>
+                  </div>
+                )}
+                <ReviewField value={review} from={from} onChange={setReview} />
+              </>
             )}
-            <ReviewField value={review} from={from} onChange={setReview} />
           </div>
 
           <div>
@@ -139,33 +159,7 @@ export default function SalarySheet({ salary: old, onClose }: { salary: Salary |
                     </button>
                     {editing === i && (
                       <div className="space-y-4 pt-1 pb-5">
-                        <TextField label={t('salary.itemName')} value={item.name} numeric={false} onChange={(name) => rename(i, name)} />
-                        <Segments label={t('salary.type')} value={item.deduction ? 'deduction' : 'allowance'}
-                          options={[['allowance', t('salary.allowance')], ['deduction', t('salary.deduction')]]}
-                          onChange={(v) => change1(i, { deduction: v === 'deduction' })} />
-                        <Segments label={t('salary.how')} value={item.kind} options={ITEM_KINDS.map((k) => [k, t(`salary.kind.${k}`)])}
-                          onChange={(kind) => change1(i, { kind })} />
-                        <TextField label={t(`salary.value.${item.kind}`)} value={item.value} onChange={(v) => change1(i, { value: v })} />
-                        {item.kind === 'percent' && (
-                          <div>
-                            <p className="mb-2 px-1 text-sm text-muted">{t('salary.countsFrom')}</p>
-                            <Segments label={t('salary.countsFrom')} value={item.of ?? 'basic'} options={[['basic', t('salary.basic')], ['grade', t('salary.grade')]]}
-                              onChange={(v) => change1(i, v === 'grade' ? { of: v } : { of: undefined, plus: undefined })} />
-                          </div>
-                        )}
-                        {item.kind === 'percent' && item.of === 'grade' && items.some((x, n) => n !== i && canAdd(x)) && (
-                          <div role="group" aria-label={t('salary.plus')}>
-                            <p className="mb-2 px-1 text-sm text-muted">{t('salary.plus')}</p>
-                            <div className="flex flex-wrap gap-2">
-                              <button type="button" className="chip" aria-pressed={!item.plus} onClick={() => change1(i, { plus: undefined })}>{t('salary.plusNone')}</button>
-                              {items.filter((x, n) => n !== i && canAdd(x)).map((x) => (
-                                <button key={x.name} type="button" className="chip" aria-pressed={item.plus === x.name.trim()}
-                                  onClick={() => change1(i, { plus: x.name.trim() })}>{x.name}</button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        <ReviewField value={item.review} from={from} onChange={(r) => change1(i, { review: r })} />
+                        <ItemFields item={item} others={items.filter((_, x) => x !== i)} from={from} onChange={(change) => change1(i, change)} />
                         <button type="button" className="btn w-full text-warn"
                           onClick={() => { setItems(items.filter((_, x) => x !== i).map((x) => (x.plus === item.name ? { ...x, plus: undefined } : x))); setEditing(null) }}>{t('salary.removeItem')}</button>
                       </div>

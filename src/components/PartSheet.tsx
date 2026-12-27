@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cycleIndex, nextSalary } from '../domain/cycle'
+import { cycleIndex, cycleRange, nextSalary } from '../domain/cycle'
 import { round2 } from '../domain/round'
-import { changePart, itemAmount, netAt, nextReview, partOf, percentBase, reviewPart, salaryAt, usesGrade } from '../domain/salary'
+import { changePart, itemAmount, netAt, nextReview, partOf, percentBase, reviewPart, salaryAt, stopItem, usesGrade } from '../domain/salary'
 import { summarize } from '../domain/summary'
 import { useFormat, useSalaryFormat } from '../lib/format'
 import { useStore } from '../store'
@@ -43,6 +43,13 @@ export default function PartSheet({ name, onClose }: { name: string | null; onCl
     close()
   }
 
+  function stop(close: () => void) {
+    if (name === null) return
+    setSalaries(stopItem(salaries, from, name))
+    showToast({ text: t('salary.stopped', { name }), undo: () => setSalaries(salaries) })
+    close()
+  }
+
   return (
     <Sheet title={title} onClose={onClose}>
       {(close) => (
@@ -64,6 +71,9 @@ export default function PartSheet({ name, onClose }: { name: string | null; onCl
           {name === null && usesGrade(salary.items) && <p className="px-1 text-sm text-muted">{t('salary.raiseHint')}</p>}
           <StartField suggested={[next, next + 1]} value={from} onChange={setFrom} />
           <ReviewField value={review} from={from} onChange={setReview} />
+          {name !== null && before !== null && (
+            <button type="button" className="btn w-full text-warn" onClick={() => stop(close)}>{t('salary.stop', { month: f.month(cycleRange(from, payday).start) })}</button>
+          )}
           <SalaryFooter net={net} change={round2(net - netAt(salaries, from))} free={summarize({ ...state, salaries: changed }, Math.max(from, now), today).freeMoney}
             problem={showProblem && (value === null || before === null) && t('settings.invalid')} />
         </form>

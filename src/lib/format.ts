@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BUILT_IN } from '../domain/options'
 import { daysInMonth, type SalaryItem } from '../domain/salary'
+import type { Position } from '../domain/scale'
 import type { OptionKind } from '../domain/types'
 import { useStore } from '../store'
 
@@ -50,4 +51,12 @@ export function useSalaryFormat() {
   return ({ kind, value, of, plus }: Pick<SalaryItem, 'kind' | 'value' | 'of' | 'plus'>, cycle: number) =>
     kind === 'percent' ? t(of !== 'grade' ? 'salary.percentOf' : plus ? 'salary.percentOfPlus' : 'salary.percentOfGrade', { n: f.num(value), plus })
       : kind === 'daily' ? t('salary.perDay', { amount: f.money(value), n: f.num(daysInMonth(cycle)) }) : ''
+}
+
+/** The place on the pay scale in words */
+export function usePositionFormat() {
+  const { t } = useTranslation()
+  const f = useFormat()
+  return ({ rank, level, step }: Position) =>
+    [t(`salary.rank.${rank}`), t('salary.levelN', { n: f.num(level) }), t('salary.stepN', { n: f.num(step) })].join(' · ')
 }
