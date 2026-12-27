@@ -6,7 +6,7 @@ import SalarySheet from '../components/SalarySheet'
 import { Heading, Money } from '../components/ui'
 import { cycleIndex, cycleRange, nextSalary } from '../domain/cycle'
 import { round2 } from '../domain/round'
-import { difference, itemAmount, netAt, netSalary, nextReview, salaryAt, type Review, type Salary as Update } from '../domain/salary'
+import { difference, gradeOf, itemAmount, netAt, netSalary, nextReview, salaryAt, usesGrade, type Review, type Salary as Update } from '../domain/salary'
 import { useFormat, useSalaryFormat } from '../lib/format'
 import { useStore } from '../store'
 
@@ -48,9 +48,11 @@ function Details({ onOpen }: { onOpen: (o: Open) => void }) {
   const current = salaryAt(salaries, now)
   const review = (r: Review | null) => r && t('salary.changesEvery', { every: t('salary.years', { count: r.everyYears, n: f.num(r.everyYears) }), month: month(nextReview(r, now)) })
   const parts = [
-    { part: null, name: t('salary.basic'), note: review(s.review), amount: s.basic },
+    { part: null, name: t('salary.basic'), amount: s.basic, note: [
+      usesGrade(s.items) && gradeOf(s) !== s.basic && t('salary.gradeIs', { amount: f.money(gradeOf(s)) }), review(s.review),
+    ].filter(Boolean).join(' · ') },
     ...s.items.map((i) => ({
-      part: i.name, name: i.name, note: [how(i, next.cycle), review(i.review)].filter(Boolean).join(' · '), amount: itemAmount(i, s.basic, next.cycle),
+      part: i.name, name: i.name, note: [how(i, next.cycle), review(i.review)].filter(Boolean).join(' · '), amount: itemAmount(i, s, next.cycle),
     })),
   ]
 

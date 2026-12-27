@@ -47,7 +47,7 @@ export function useFormat() {
 export function useSalaryFormat() {
   const { t } = useTranslation()
   const f = useFormat()
-  return ({ kind, value }: Pick<SalaryItem, 'kind' | 'value'>, cycle: number) =>
-    kind === 'percent' ? t('salary.percentOf', { n: f.num(value) })
+  return ({ kind, value, of, plus }: Pick<SalaryItem, 'kind' | 'value' | 'of' | 'plus'>, cycle: number) =>
+    kind === 'percent' ? t(of !== 'grade' ? 'salary.percentOf' : plus ? 'salary.percentOfPlus' : 'salary.percentOfGrade', { n: f.num(value), plus })
       : kind === 'daily' ? t('salary.perDay', { amount: f.money(value), n: f.num(daysInMonth(cycle)) }) : ''
 }

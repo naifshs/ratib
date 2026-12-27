@@ -455,7 +455,7 @@
     "reason": {
       "first": "First entry",
       "increment": "Annual increment",
-      "promotion": "Promotion",
+      "promotion": "Promotion or new level",
       "allowance": "Allowance change",
       "other": "Other reason"
     },
@@ -481,7 +481,7 @@
     },
     "value": {
       "fixed": "Amount",
-      "percent": "Percentage of basic (%)",
+      "percent": "Percentage (%)",
       "daily": "Amount per day"
     },
     "valueOf": "Value",
@@ -501,12 +501,22 @@
     "years_other": "{{n}} years",
     "changesEvery": "Changes every {{every}}, next {{month}}",
     "partsHint": "Tap any item to update it and choose the month it applies from.",
-    "raisePercent": "Increase in percentage (%)",
+    "raisePercent": "Increase (%)",
     "newValue": {
       "fixed": "New amount",
       "percent": "New percentage (%)",
       "daily": "New amount per day"
     },
-    "sameName": "Two items are named “{{name}}”. Rename one."
+    "sameName": "Two items are named “{{name}}”. Rename one.",
+    "grade": "First step of level",
+    "gradeIs": "First step of level {{amount}}",
+    "gradeHint": "The salary at the first step of your level. An annual increment does not change it, a new level does.",
+    "raiseHint": "This is a raise within the same level. For a new level, use “Update salary” and choose “Promotion or new level”.",
+    "countsFrom": "Percentage of",
+    "plus": "Added to the first step before the percentage",
+    "plusNone": "Nothing",
+    "percentOfGrade": "{{n}}% of the first step of level",
+    "percentOfPlus": "{{n}}% of the first step with {{plus}}",
+    "percentOfTotal": "{{n}}% of the total"
   }
 }

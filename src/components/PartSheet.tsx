@@ -2,16 +2,17 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cycleIndex, nextSalary } from '../domain/cycle'
 import { round2 } from '../domain/round'
-import { changePart, netAt, nextReview, partOf, reviewPart, salaryAt } from '../domain/salary'
+import { changePart, itemAmount, netAt, nextReview, partOf, percentBase, reviewPart, salaryAt, usesGrade } from '../domain/salary'
 import { summarize } from '../domain/summary'
-import { useSalaryFormat } from '../lib/format'
+import { useFormat, useSalaryFormat } from '../lib/format'
 import { useStore } from '../store'
 import { RaiseFields, ReviewField, SalaryFooter, StartField, typedValue, type Typed } from './SalaryFields'
-import { Sheet } from './ui'
+import { Money, Sheet } from './ui'
 
 /** Raises one part of the salary from a chosen month, and says whether it changes regularly. A null name is the basic salary. */
 export default function PartSheet({ name, onClose }: { name: string | null; onClose: () => void }) {
   const { t } = useTranslation()
+  const f = useFormat()
   const how = useSalaryFormat()
   const state = useStore()
   const { salaries, today, settings: { payday }, setSalaries, showToast } = state
@@ -29,6 +30,8 @@ export default function PartSheet({ name, onClose }: { name: string | null; onCl
   const value = typedValue(typed, before)
   const changed = before !== null && value !== null && value !== before ? changePart(salaries, name, from, value) : salaries
   const net = netAt(changed, from)
+  const salary = salaryAt(changed, from)!
+  const base = percentBase(old, salary, from)
 
   function save(close: () => void) {
     if (value === null || before === null) return setShowProblem(true)
@@ -48,6 +51,17 @@ export default function PartSheet({ name, onClose }: { name: string | null; onCl
           {how(old, from) && <p className="px-1 text-muted">{how({ ...old, value: before ?? 0 }, from)}</p>}
           <RaiseFields typed={typed} before={before} onChange={setTyped}
             raiseLabel={t(old.kind === 'percent' ? 'salary.raisePercent' : 'salary.raise')} valueLabel={t(`salary.newValue.${old.kind}`)} />
+          {old.of === 'grade' && (
+            <dl className="rounded-2xl bg-sunk px-4 py-2 [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&>div]:py-1.5">
+              <div><dt className="text-muted">{t('salary.grade')}</dt><dd><Money value={base.from} /></dd></div>
+              {base.plus > 0 && <div><dt className="text-muted">{old.plus}</dt><dd><Money value={base.plus} /></dd></div>}
+              <div className="border-t border-line font-semibold">
+                <dt>{t('salary.percentOfTotal', { n: f.num(value ?? 0) })}</dt>
+                <dd><Money value={Math.abs(itemAmount({ ...old, value: value ?? 0 }, salary, from))} /></dd>
+              </div>
+            </dl>
+          )}
+          {name === null && usesGrade(salary.items) && <p className="px-1 text-sm text-muted">{t('salary.raiseHint')}</p>}
           <StartField suggested={[next, next + 1]} value={from} onChange={setFrom} />
           <ReviewField value={review} from={from} onChange={setReview} />
           <SalaryFooter net={net} change={round2(net - netAt(salaries, from))} free={summarize({ ...state, salaries: changed }, Math.max(from, now), today).freeMoney}

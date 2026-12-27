@@ -48,7 +48,7 @@ export async function loadAll(today: string, defaults: Settings) {
   const since = cycleRange(cycleIndex(today, settings.payday) - PAST_CYCLES, settings.payday).start
   const messages = () => db().from('sms_messages').select(MESSAGE).order('received_at', { ascending: false }).order('id')
   const [salaries, commitments, payments, budgets, expenses, options, rules, pending, handled, token] = await Promise.all([
-    all<Salary>((a, b) => db().from('salaries').select('from_cycle, reason, basic, review, items').order('from_cycle').range(a, b)),
+    all<Salary>((a, b) => db().from('salaries').select('from_cycle, reason, basic, grade, review, items').order('from_cycle').range(a, b)),
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount, sms_id')
       .order('id').range(a, b)),

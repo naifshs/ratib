@@ -14,8 +14,12 @@ export interface Review {
 /** An allowance, or a deduction */
 export interface SalaryItem {
   name: string
-  /** a fixed amount, a percentage of the basic salary, or an amount for each day of the month */
+  /** a fixed amount, a percentage, or an amount for each day of the month */
   kind: (typeof ITEM_KINDS)[number]
+  /** A percentage counts from the current basic salary, or from the first step of the level */
+  of?: 'grade'
+  /** With `of`, the name of an allowance added to the first step before taking the percentage */
+  plus?: string
   value: number
   deduction: boolean
   review: Review | null
@@ -26,6 +30,8 @@ export interface Salary {
   fromCycle: number
   reason: (typeof REASONS)[number] | 'first'
   basic: number
+  /** The first step of the level on the pay scale. An annual increment does not change it, a new level does. */
+  grade?: number | null
   review: Review | null
   items: SalaryItem[]
 }
@@ -39,14 +45,26 @@ export function salaryAt(salaries: Salary[], cycle: number): Salary | null {
 /** Days of the month a cycle's salary arrives in */
 export const daysInMonth = (cycle: number) => new Date(Math.floor((cycle - 1) / 12), ((cycle - 1) % 12) + 1, 0).getDate()
 
+type Pay = Pick<Salary, 'basic' | 'grade' | 'items'>
+
+export const usesGrade = (items: Pick<SalaryItem, 'kind' | 'of'>[]) => items.some((i) => i.kind === 'percent' && i.of === 'grade')
+export const gradeOf = (s: Pick<Salary, 'basic' | 'grade'>) => s.grade ?? s.basic
+
+/** What a percentage is taken of. Scarcity pay: the first step of the level plus the working hours allowance on that step. */
+export function percentBase(item: Pick<SalaryItem, 'of' | 'plus'>, s: Pay, cycle: number): { from: number; plus: number } {
+  if (item.of !== 'grade') return { from: s.basic, plus: 0 }
+  const plus = item.plus ? s.items.find((i) => i.name === item.plus) : undefined
+  return { from: gradeOf(s), plus: plus ? itemAmount({ ...plus, of: 'grade', plus: undefined }, s, cycle) : 0 }
+}
+
 /** Negative for a deduction */
-export function itemAmount(item: Pick<SalaryItem, 'kind' | 'value' | 'deduction'>, basic: number, cycle: number): number {
-  const amount = item.kind === 'percent' ? (basic * item.value) / 100 : item.kind === 'daily' ? item.value * daysInMonth(cycle) : item.value
+export function itemAmount(item: Omit<SalaryItem, 'name' | 'review'>, s: Pay, cycle: number): number {
+  const base = percentBase(item, s, cycle)
+  const amount = item.kind === 'percent' ? ((base.from + base.plus) * item.value) / 100 : item.kind === 'daily' ? item.value * daysInMonth(cycle) : item.value
   return round2(item.deduction ? -amount : amount)
 }
 
-export const netSalary = (s: Pick<Salary, 'basic' | 'items'>, cycle: number) =>
-  round2(s.items.reduce((total, item) => total + itemAmount(item, s.basic, cycle), s.basic))
+export const netSalary = (s: Pay, cycle: number) => round2(s.items.reduce((total, item) => total + itemAmount(item, s, cycle), s.basic))
 
 export const netAt = (salaries: Salary[], cycle: number) => {
   const s = salaryAt(salaries, cycle)
@@ -88,7 +106,9 @@ export function partOf(s: Salary | null, name: string | null): SalaryItem | null
 }
 function withPart(s: Salary, name: string | null, change: Partial<Pick<SalaryItem, 'value' | 'review'>>): Salary {
   if (name !== null) return { ...s, items: s.items.map((i) => (i.name === name ? { ...i, ...change } : i)) }
-  return { ...s, basic: change.value ?? s.basic, review: change.review === undefined ? s.review : change.review }
+  // A raise within the level: what counts from its first step stays.
+  const grade = change.value !== undefined && usesGrade(s.items) ? gradeOf(s) : s.grade
+  return { ...s, grade, basic: change.value ?? s.basic, review: change.review === undefined ? s.review : change.review }
 }
 
 /** Changes one part from a cycle onward. Updates recorded for later follow, unless they changed that part themselves. */

@@ -16,7 +16,7 @@ const raise: Salary = { ...first, fromCycle: NOV + 2, reason: 'increment', basic
 
 describe('salary parts', () => {
   it('counts percentages of the basic salary, days of the month and deductions', () => {
-    expect(first.items.map((i) => itemAmount(i, first.basic, NOV))).toEqual([600, 800, 300, -720])
+    expect(first.items.map((i) => itemAmount(i, first, NOV))).toEqual([600, 800, 300, -720])
     expect(netSalary(first, NOV)).toBe(8980)
   })
   it('pays a daily allowance for 28 to 31 days', () => {
@@ -84,5 +84,30 @@ describe('changing one part', () => {
     expect(list.map((s) => partOf(s, 'Scarcity')!.review)).toEqual([review, review])
     expect(reviewPart(list, null, review).map((s) => [s.review, s.basic])).toEqual([[review, 8000], [review, 8400]])
     expect(netAt(list, NOV)).toBe(8980)
+  })
+})
+
+describe('scarcity pay', () => {
+  // 10% of the first step of the level with the 20% working hours allowance on it
+  const level: Salary = {
+    ...first, basic: 10000, grade: 10000,
+    items: [item('Hours', 'percent', 20), item('Scarcity', 'percent', 10, { of: 'grade', plus: 'Hours' })],
+  }
+  const pay = (s: Salary, name: string) => itemAmount(partOf(s, name)!, s, NOV)
+  it('counts from the first step and the allowance added to it', () => {
+    expect(pay(level, 'Scarcity')).toBe(1200)
+    expect(netSalary(level, NOV)).toBe(13200)
+    expect(itemAmount(item('Other', 'percent', 10, { of: 'grade' }), level, NOV)).toBe(1000)
+    expect(itemAmount(item('Other', 'percent', 10, { of: 'grade', plus: 'Gone' }), level, NOV)).toBe(1000)
+  })
+  it('stays the same after an annual increment and changes with a new level', () => {
+    const [, raised] = changePart([level], null, NOV + 2, 10500)
+    expect([raised!.basic, raised!.grade, pay(raised!, 'Scarcity'), pay(raised!, 'Hours')]).toEqual([10500, 10000, 1200, 2100])
+    // also when the first step was never typed
+    expect(changePart([{ ...level, grade: null }], null, NOV + 2, 10500)[1]!.grade).toBe(10000)
+    expect(pay({ ...level, basic: 12000, grade: 12000 }, 'Scarcity')).toBe(1440)
+  })
+  it('leaves salaries without such an allowance alone', () => {
+    expect(changePart([first], null, NOV + 2, 8400)[1]!.grade).toBeUndefined()
   })
 })

@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { cycleIndex, cycleRange, progress, status } from '../domain/cycle'
-import { itemAmount, netSalary } from '../domain/salary'
+import { gradeOf, itemAmount, netSalary, usesGrade } from '../domain/salary'
 import type { Backup } from '../store'
 import type { useFormat } from './format'
 
@@ -58,7 +58,8 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
           [day(cycleRange(s.fromCycle, payday).start), t(`salary.reason.${s.reason}`), name, kind, value, amount]
         return [
           row(t('salary.basic'), t('salary.kind.fixed'), s.basic, s.basic),
-          ...s.items.map((i) => row(i.name, t(`salary.kind.${i.kind}`), i.value, itemAmount(i, s.basic, s.fromCycle))),
+          ...(usesGrade(s.items) ? [row(t('salary.grade'), '', gradeOf(s), gradeOf(s))] : []),
+          ...s.items.map((i) => row(i.name, t(`salary.kind.${i.kind}`), i.value, itemAmount(i, s, s.fromCycle))),
           row(t('salary.net'), '', netSalary(s, s.fromCycle), netSalary(s, s.fromCycle)),
         ]
       }),
