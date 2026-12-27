@@ -10,7 +10,7 @@ import * as api from './lib/api'
 import { openDevice, type Device } from './lib/device'
 import { canRetry, createOutbox } from './lib/outbox'
 
-const DEFAULTS: Settings = { payday: 27, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false }
+const DEFAULTS: Settings = { payday: 27, savingsTargetPct: 10, language: 'ar', digits: 'latn', autoConfirm: false, mainAccount: '' }
 
 /** What the device keeps a copy of */
 export interface Data {

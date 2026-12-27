@@ -544,5 +544,12 @@
     "itemExists": "There is already an item named “{{name}}”. Tap it in the salary details to change it.",
     "stop": "Stop it from {{month}}",
     "stopped": "Stopped {{name}}"
+  },
+  "transfer": {
+    "to": "Transfer to {{account}}",
+    "total": "Amount to transfer this cycle",
+    "paid": "{{paid}} of it is paid, {{left}} left",
+    "hint": "All commitments paid from this account. Daily expenses are not included.",
+    "main": "The account your salary arrives in"
   }
 }

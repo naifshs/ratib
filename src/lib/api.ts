@@ -35,7 +35,7 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: Ro
   }
 }
 
-const SETTINGS = 'payday, savings_target_pct, language, digits, auto_confirm'
+const SETTINGS = 'payday, savings_target_pct, language, digits, auto_confirm, main_account'
 const MESSAGE = 'id, received_at, sender, redacted_text, kind, amount, currency, merchant, occurred_on, status'
 const EXPENSE = 'id, date, description, spend_type, amount, method, sms_id'
 /** Cycles of daily expenses kept on the device, besides the current one */

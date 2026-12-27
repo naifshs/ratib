@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronDown, MessageSquareText, PencilLine } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, ChevronDown, MessageSquareText, PencilLine } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -9,10 +9,13 @@ import Guilloche from '../components/Guilloche'
 import { Tile } from '../components/look'
 import PayButton from '../components/PayButton'
 import SalarySplit from '../components/SalarySplit'
+import TransferSheet from '../components/TransferSheet'
 import { Heading, Money } from '../components/ui'
 import { cycleIndex, cycleRange, daysBetween, missedItems, salaryDate, type DueItem } from '../domain/cycle'
 import { expectedChanges } from '../domain/salary'
+import { listOptions } from '../domain/options'
 import { round2, savings, summarize } from '../domain/summary'
+import { mainAccount, transfers } from '../domain/transfers'
 import { useFormat } from '../lib/format'
 import { usePay } from '../lib/pay'
 import { useStore } from '../store'
@@ -32,9 +35,10 @@ export default function Home() {
   const { t } = useTranslation()
   const f = useFormat()
   const state = useStore()
-  const { today, settings: { payday, savingsTargetPct, language } } = state
+  const { today, settings: { payday, savingsTargetPct, language, mainAccount: chosenAccount } } = state
   const [open, setOpen] = useState<string | null>(null)
   const [spending, setSpending] = useState(false)
+  const [transferTo, setTransferTo] = useState<string | null>(null)
   const cycle = cycleIndex(today, payday)
   const s = summarize(state, cycle, today)
   const missed = missedItems(state.commitments, state.payments, today, payday)
@@ -46,6 +50,9 @@ export default function Home() {
   const days = daysBetween(today, nextPay)
   const length = daysBetween(s.range.start, s.range.nextPayday)
   const short = s.freeMoney < 0
+  const main = mainAccount(state.commitments, chosenAccount)
+  const moves = transfers(s.due, main)
+  const move = moves.find((x) => x.account === transferTo)
   const expected = expectedChanges(state.salaries, today, payday)
 
   return (
@@ -81,6 +88,18 @@ export default function Home() {
           </span>
         </div>
       </section>
+
+      {moves.map((x) => (
+        <button key={x.account} type="button" className="card mt-3 flex min-h-16 w-full items-center gap-3 px-5 py-3 text-start" onClick={() => setTransferTo(x.account)}>
+          <ArrowLeftRight size={22} strokeWidth={1.8} className="shrink-0 text-main" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{t('transfer.to', { account: x.account })}</span>
+            <span className="block text-sm text-muted">{t('home.items', { count: x.items.length, n: f.num(x.items.length) })}</span>
+          </span>
+          <Money value={x.total} className="text-lg font-semibold" />
+          <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+        </button>
+      ))}
 
       <section className="card mt-3 flex items-center gap-2 pe-3">
         <Link to="/spending" className="min-w-0 flex-1 py-3 ps-5">
@@ -160,6 +179,10 @@ export default function Home() {
         </>
       )}
       {spending && <ExpenseSheet onClose={() => setSpending(false)} />}
+      {move && (
+        <TransferSheet transfer={move} main={main} accounts={listOptions('account', state.commitments, state.options).filter((o) => o.count > 0).map((o) => o.value)}
+          onClose={() => setTransferTo(null)} />
+      )}
       {open && <CommitmentSheet id={open} onClose={() => setOpen(null)} />}
     </>
   )

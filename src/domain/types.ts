@@ -34,6 +34,8 @@ export interface Settings {
   digits: Digits
   /** file purchases from merchants the user already confirmed without asking */
   autoConfirm: boolean
+  /** the account the salary arrives in; '' = the most used one */
+  mainAccount: string
 }
 
 export interface Commitment {
