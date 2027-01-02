@@ -14,7 +14,7 @@ export const SPEND_TYPES = [
   'utilities', 'subscriptions', 'entertainment', 'health', 'education', 'travel', 'devices', 'gifts', 'other',
 ] as const
 
-export const OPTION_KINDS = ['provider', 'spendType', 'category', 'account', 'payGroup'] as const
+export const OPTION_KINDS = ['financier', 'provider', 'spendType', 'category', 'account', 'payGroup'] as const
 export type OptionKind = (typeof OPTION_KINDS)[number]
 
 /** A value the user added to a list, or hid from it */
@@ -42,6 +42,9 @@ export interface Commitment {
   id: string
   name: string
   category: Category
+  /** who is paid: a bank, a company, or 'tabby' / 'tamara', which are then the category too. '' = nobody in particular */
+  financier: string
+  /** the shop, app or service it was bought from, when that is not who is paid */
   provider: string
   spendType: string
   frequency: Frequency

@@ -4,10 +4,20 @@ import { CATEGORIES, SPEND_TYPES, type Commitment, type ListOption, type OptionK
 
 /** Built-in values, stored as keys and shown translated */
 export const BUILT_IN: Record<OptionKind, readonly string[]> = {
+  financier: CATEGORIES.filter((category) => isBnpl({ category })),
   provider: [], account: [], payGroup: [],
   spendType: SPEND_TYPES,
   category: CATEGORIES.filter((category) => !isBnpl({ category })),
 }
+
+/** Older versions kept who is paid in the provider, except for Tabby and Tamara, where it was the shop. */
+export function upgrade(c: Commitment): Commitment {
+  if (isBnpl(c)) return c.financier === c.category ? c : { ...c, financier: c.category }
+  return (c.financier as string | undefined) === undefined ? { ...c, financier: c.provider, provider: '' } : c
+}
+
+/** Who is paid and where it was bought, without Tabby and Tamara, which are shown by their colour. */
+export const parties = (c: Commitment) => [isBnpl(c) ? '' : c.financier, c.provider].filter(Boolean)
 
 export interface Option {
   value: string
@@ -35,7 +45,7 @@ export function listOptions(
 
 /** Rows to store so that a commitment's new values stay in the lists, and hidden ones come back. */
 export function optionsToSave(c: Commitment, saved: ListOption[]): ListOption[] {
-  return (['provider', 'spendType', 'category', 'account'] as const).flatMap((kind) => {
+  return (['financier', 'provider', 'spendType', 'category', 'account'] as const).flatMap((kind) => {
     const value = c[kind]
     if (!value || (kind === 'category' && isBnpl(c))) return []
     const row = saved.find((o) => o.kind === kind && o.value === value)
@@ -50,13 +60,13 @@ export const isActive = (c: Commitment, today: string, payday: number) =>
 export interface PayGroup {
   value: string
   members: Commitment[]
-  /** false = a provider whose commitments are not grouped yet */
+  /** false = one who is paid for commitments that are not grouped yet */
   exists: boolean
 }
 
-/** What a commitment can be paid together with: groups in use now, then providers with ungrouped commitments. */
+/** What a commitment can be paid together with: groups in use now, then whoever is paid for ungrouped ones. */
 export function payGroups(active: Commitment[]): PayGroup[] {
-  const by = (key: 'payGroup' | 'provider', from: Commitment[]) => {
+  const by = (key: 'payGroup' | 'financier', from: Commitment[]) => {
     const m = new Map<string, Commitment[]>()
     for (const c of from) if (c[key]) m.set(c[key], [...(m.get(c[key]) ?? []), c])
     return [...m].sort((a, b) => b[1].length - a[1].length)
@@ -65,7 +75,7 @@ export function payGroups(active: Commitment[]): PayGroup[] {
   const taken = new Set(groups.map(([value]) => value))
   return [
     ...groups.map(([value, members]) => ({ value, members, exists: true })),
-    ...by('provider', active.filter((c) => !c.payGroup && !isBnpl(c)))
+    ...by('financier', active.filter((c) => !c.payGroup && !isBnpl(c)))
       .filter(([value]) => !taken.has(value))
       .map(([value, members]) => ({ value, members, exists: false })),
   ]
@@ -78,14 +88,16 @@ export const mostCommon = (values: string[]) => {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
 
-/** What earlier commitments with the same provider usually had, to fill in a new one. */
-export function usualFor(provider: string, bnpl: boolean, commitments: Commitment[]) {
-  const same = commitments.filter((c) => c.provider === provider && isBnpl(c) === bnpl)
-  const any = same.length ? same : commitments.filter((c) => c.provider === provider)
+/** What earlier commitments usually had, to fill in a new one: the shop says what was bought, and who is paid says the rest. */
+export function usualFor({ financier, provider }: Pick<Commitment, 'financier' | 'provider'>, commitments: Commitment[]) {
+  const shop = commitments.filter((c) => provider && c.provider === provider)
+  const payee = commitments.filter((c) => financier && c.financier === financier)
+  const bnpl = isBnpl({ category: financier })
   return {
-    spendType: mostCommon(any.map((c) => c.spendType)),
-    account: mostCommon(any.map((c) => c.account)),
-    payGroup: bnpl ? undefined : mostCommon(same.map((c) => c.payGroup)),
+    spendType: mostCommon(shop.map((c) => c.spendType)) ?? (bnpl ? undefined : mostCommon(payee.map((c) => c.spendType))),
+    account: mostCommon(payee.map((c) => c.account)) ?? mostCommon(shop.map((c) => c.account)),
+    category: bnpl ? financier : mostCommon(payee.map((c) => c.category)),
+    payGroup: mostCommon(payee.map((c) => c.payGroup)),
   }
 }
 

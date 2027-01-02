@@ -38,7 +38,7 @@ export function useFormat() {
       /** Built-in list values are translated; the user's own are shown as written. */
       option: (kind: OptionKind, value: string) =>
         kind === 'spendType' && BUILT_IN.spendType.includes(value) ? t(`spend.${value}`)
-          : kind === 'category' && (BUILT_IN.category.includes(value) || value === 'tabby' || value === 'tamara') ? t(`category.${value}`)
+          : (kind === 'category' || kind === 'financier') && (BUILT_IN[kind].includes(value) || BUILT_IN.financier.includes(value)) ? t(`category.${value}`)
             : value,
     }
   }, [language, digits, t])

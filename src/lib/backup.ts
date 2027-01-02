@@ -21,10 +21,10 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
   const byId = new Map(d.commitments.map((c) => [c.id, c]))
   return [
     [t('tabs.commitments'), [
-      [...head('form.name', 'form.category', 'form.provider', 'form.spendType', 'form.frequency', 'form.amount', 'form.installments', 'form.firstDueDate',
+      [...head('form.name', 'form.category', 'form.financier', 'form.provider', 'form.spendType', 'form.frequency', 'form.amount', 'form.installments', 'form.firstDueDate',
         'form.autoDebit', 'form.byOther', 'form.account', 'form.payGroup', 'form.notes', 'backup.status', 'sheet.remaining'), id],
       ...[...d.commitments].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((c): Row => [
-        c.name, option('category', c.category), c.provider, option('spendType', c.spendType), t(`frequency.${c.frequency}`), c.amount,
+        c.name, option('category', c.category), option('financier', c.financier), c.provider, option('spendType', c.spendType), t(`frequency.${c.frequency}`), c.amount,
         c.installments ?? t('form.ongoing'), day(c.firstDueDate), t(c.autoDebit ? 'backup.yes' : 'backup.no'), t(c.paidByOther ? 'backup.yes' : 'backup.no'), c.account, c.payGroup, c.notes,
         t(c.archivedAt ? 'status.archived' : `status.${status(c, today, payday)}`), progress(c, d.payments, today, payday)?.remainingAmount ?? null, c.id,
       ]),
@@ -43,7 +43,7 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
       ...d.budgets.map((b): Row => [option('spendType', b.spendType), b.monthlyAmount]),
     ]],
     [t('sms.title'), [
-      head('sms.date', 'form.kind', 'form.amount', 'backup.currency', 'form.provider', 'backup.status', 'backup.text'),
+      head('sms.date', 'form.kind', 'form.amount', 'backup.currency', 'form.financier', 'backup.status', 'backup.text'),
       ...d.messages.map((m): Row => [day(m.receivedAt), t(`sms.kind.${m.kind}`), m.amount, m.currency, m.merchant, t(`backup.sms_${m.status}`), m.redactedText]),
     ]],
     [t('settings.lists'), [

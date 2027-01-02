@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { cycleIndex } from './cycle'
 import { autoSpendType, bestMatch, byPurchaseUse, matchMessage, merchantKey, messageDate, payableItems, riyals, suggestSpendType } from './sms'
 import { summarize, type MoneyState } from './summary'
+import { upgrade } from './options'
 import type { Commitment, SmsMessage } from './types'
 
 // Fictional data only.
 const TODAY = '2026-11-28'
 const NOW = cycleIndex(TODAY, 27)
-const make = (id: string, o: Partial<Commitment>): Commitment => ({
-  id, name: id, category: 'bill', provider: '', spendType: 'telecom', frequency: 'monthly', amount: 100, installments: null,
+const make = (id: string, o: Partial<Commitment>): Commitment => upgrade({
+  id, name: id, category: 'bill', financier: '', provider: '', spendType: 'telecom', frequency: 'monthly', amount: 100, installments: null,
   firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const sms = (o: Partial<SmsMessage>): SmsMessage => ({
@@ -22,8 +23,8 @@ const state = (commitments: Commitment[], o: Partial<MoneyState> = {}): MoneySta
 })
 const names = (m: SmsMessage, s: MoneyState) => matchMessage(m, s, TODAY).map((x) => `${x.name}${x.recorded ? ' (recorded)' : ''}:${x.score}`)
 
-const net = make('نت', { provider: 'شبكة', amount: 290, payGroup: 'شبكة' })
-const phone = make('جوال', { provider: 'شبكة', amount: 180, payGroup: 'شبكة' })
+const net = make('نت', { financier: 'شبكة', amount: 290, payGroup: 'شبكة' })
+const phone = make('جوال', { financier: 'شبكة', amount: 180, payGroup: 'شبكة' })
 const rent = make('إيجار', { category: 'housing', amount: 2100 })
 const dinner = make('عشاء', { category: 'tabby', provider: 'مطعم الركن', amount: 95, payGroup: 'تابي', firstDueDate: '2026-11-28', installments: 1 })
 const lunch = make('غداء', { category: 'tabby', provider: 'مطعم الركن', amount: 62, payGroup: 'تابي', firstDueDate: '2026-11-28', installments: 1 })
@@ -56,7 +57,7 @@ describe('bank messages', () => {
 })
 
 describe('matching a message to a due commitment', () => {
-  it('matches by amount and by provider, best first', () => {
+  it('matches by amount and by who is paid, best first', () => {
     expect(names(sms({ kind: 'bill_payment', merchant: 'شركة شبكة', amount: 290 }), state(all))).toEqual(['نت:5', 'جوال:2'])
     expect(names(sms({ kind: 'transfer_out', merchant: 'محمد', amount: 2100 }), state(all))).toEqual(['إيجار:3'])
     expect(names(sms({}), state(all))).toEqual([])
@@ -70,6 +71,11 @@ describe('matching a message to a due commitment', () => {
     expect(names(sms({ merchant: 'مطعم الركن', amount: 30 }), state(all))).toEqual([])
     expect(names(sms({ merchant: 'TABBY', amount: 157 }), state(all))[0]).toBe('تابي:5')
     expect(names(sms({ merchant: 'Tabby FZ', amount: 62 }), state(all))[0]).toBe('غداء:5')
+  })
+  it('matches a purchase financed by a bank by the bank, not by the shop', () => {
+    const fridge = state([make('ثلاجة', { category: 'installment_purchase', financier: 'بنك الواحة', provider: 'متجر الأجهزة', amount: 300 })])
+    expect(names(sms({ merchant: 'متجر الأجهزة', amount: 45 }), fridge)).toEqual([])
+    expect(names(sms({ kind: 'bill_payment', merchant: 'بنك الواحة', amount: 300 }), fridge)).toEqual(['ثلاجة:5'])
   })
   it('matches what has come due of a group, paid in one go', () => {
     const later = make('سماعة', { category: 'tabby', amount: 210, payGroup: 'تابي', firstDueDate: '2026-12-15', installments: 3 })
@@ -87,7 +93,7 @@ describe('matching a message to a due commitment', () => {
     expect(names(sms({ merchant: 'مقهى', amount: 157 }), byHand)).toEqual([])
   })
   it('knows a biller by the name the bank gives it', () => {
-    const bills = state([make('كهرباء البيت', { provider: 'SEC', amount: 130 }), make('النت', { provider: 'سلام', amount: 240 })])
+    const bills = state([make('كهرباء البيت', { financier: 'SEC', amount: 130 }), make('النت', { financier: 'سلام', amount: 240 })])
     expect(names(sms({ kind: 'bill_payment', merchant: 'الشركة السعودية للكهرباء', amount: 155 }), bills)).toEqual(['كهرباء البيت:2'])
     expect(names(sms({ kind: 'bill_payment', merchant: 'سالم', amount: 240 }), bills)).toEqual(['النت:5'])
     expect(names(sms({ merchant: 'سالم', amount: 15 }), bills)).toEqual([])

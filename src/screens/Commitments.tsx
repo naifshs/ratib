@@ -5,13 +5,14 @@ import CommitmentSheet from '../components/CommitmentSheet'
 import { CategoryIcon, Tile } from '../components/look'
 import { Heading, Money, Segments } from '../components/ui'
 import { cycleIndex, dueInCycle, lastDueDate, progress, status, unpaidCycles, dueDate, toISO } from '../domain/cycle'
-import { BUILT_IN, isActive } from '../domain/options'
+import { BUILT_IN, isActive, parties } from '../domain/options'
 import { isBnpl } from '../domain/summary'
 import type { Commitment } from '../domain/types'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
 
-const VIEWS = ['fixed', 'bnpl', 'archive'] as const
+/** Fixed ones go on, temporary ones end after a number of payments. */
+const VIEWS = ['fixed', 'temporary', 'archive'] as const
 type View = (typeof VIEWS)[number]
 
 export default function Commitments() {
@@ -25,17 +26,18 @@ export default function Commitments() {
 
   const active = commitments.filter((c) => isActive(c, today, payday))
   const shown = view === 'archive' ? commitments.filter((c) => !isActive(c, today, payday))
-    : active.filter((c) => isBnpl(c) === (view === 'bnpl'))
+    : active.filter((c) => (c.installments === null) === (view === 'fixed'))
   const next = (c: Commitment) => {
     const n = unpaidCycles(c, payments, today, payday, 1)[0]
     return n === undefined ? '9999' : dueDate(c, n, payday)
   }
   const dueNow = (list: Commitment[]) => dueInCycle(list, payments, cycle, today, payday).reduce((x, d) => x + d.amount, 0)
-  const order = view === 'bnpl' ? ['tabby', 'tamara'] : [...BUILT_IN.category]
-  const rank = (category: string) => (order.indexOf(category) + 1 || 99)
+  // Fixed ones by what they are, temporary ones by who is paid
+  const kind = view === 'fixed' ? 'category' : 'financier'
+  const rank = (value: string) => (value ? BUILT_IN[kind].indexOf(value) + 1 || 99 : 100)
   const sections = view === 'archive' ? [['', shown] as const]
-    : [...new Set(shown.map((c) => c.category))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-      .map((category) => [category, shown.filter((c) => c.category === category)] as const)
+    : [...new Set(shown.map((c) => c[kind]))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+      .map((value) => [value, shown.filter((c) => c[kind] === value)] as const)
 
   return (
     <>
@@ -43,7 +45,7 @@ export default function Commitments() {
       <Segments label={t('tabs.commitments')} value={view} onChange={(v: View) => setParams({ view: v }, { replace: true })}
         options={VIEWS.map((v) => [v, t(`list.${v}`)])} />
 
-      {view === 'bnpl' && shown.length > 0 && (
+      {view === 'temporary' && shown.some(isBnpl) && (
         <div className="mt-4 grid grid-cols-2 gap-3">
           {(['tabby', 'tamara'] as const).map((service) => {
             const list = shown.filter((c) => c.category === service)
@@ -62,19 +64,19 @@ export default function Commitments() {
       )}
 
       {shown.length === 0 && <p className="card mt-4 p-5 text-muted">{t(`list.empty_${view}`)}</p>}
-      {sections.map(([category, list]) => list.length > 0 && (
-        <section key={category}>
-          {category ? (
+      {sections.map(([value, list]) => list.length > 0 && (
+        <section key={value}>
+          {view !== 'archive' ? (
             <Heading end={<>{t('list.thisCycle')} <Money value={dueNow(list)} /></>}>
               <span className="flex items-center gap-2">
-                {view === 'fixed' && <CategoryIcon category={category} size={19} />}{f.option('category', category)}
+                {view === 'fixed' && <CategoryIcon category={value} size={19} />}{value ? f.option(kind, value) : t('form.noFinancier')}
               </span>
             </Heading>
           ) : <div className="h-4" />}
           <ul className="card py-1">
             {[...list].sort((a, b) => (view === 'archive' ? endOf(b, payday).localeCompare(endOf(a, payday)) : next(a).localeCompare(next(b)))
               || a.name.localeCompare(b.name)).map((c) => (
-              <li key={c.id}><Row c={c} tile={view === 'archive'} next={next(c)} onOpen={() => setOpen(c.id)} /></li>
+              <li key={c.id}><Row c={c} view={view} next={next(c)} onOpen={() => setOpen(c.id)} /></li>
             ))}
           </ul>
         </section>
@@ -87,10 +89,11 @@ export default function Commitments() {
 /** When a commitment in the archive stopped */
 const endOf = (c: Commitment, payday: number) => (c.archivedAt ? toISO(new Date(c.archivedAt)) : lastDueDate(c, payday) ?? '')
 
-function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: string; onOpen: () => void }) {
+function Row({ c, view, next, onOpen }: { c: Commitment; view: View; next: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
   const { payments, messages, today, settings: { payday } } = useStore()
+  const tile = view === 'archive'
   /** recorded from a message, and still to be completed by the user */
   const waits = messages.some((m) => m.id === c.id && m.status === 'pending')
   const p = progress(c, payments, today, payday)
@@ -99,7 +102,9 @@ function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: st
     : [
         st === 'not_started' ? t(c.installments === 1 ? 'list.payOn' : 'list.starts', { date: next.slice(0, 4) === today.slice(0, 4) ? f.date(next) : f.fullDate(next) })
           : next === '9999' ? t('list.settled') : t('list.next', { date: f.date(next) }),
-        c.paidByOther && t('item.byOther'), c.provider !== c.name && c.provider,
+        c.paidByOther && t('item.byOther'),
+        // The section already says who is paid for temporary ones.
+        ...(view === 'temporary' ? [c.provider] : parties(c)).filter((x) => x !== c.name),
       ].filter(Boolean).join(' · ')
   return (
     <button type="button" className="flex min-h-16 w-full items-center gap-3 px-5 py-3 text-start" onClick={onOpen}>

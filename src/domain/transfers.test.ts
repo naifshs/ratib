@@ -6,7 +6,7 @@ import type { Commitment, Payment } from './types'
 // Fictional data. 24323 = November 2026.
 let n = 0
 const c = (account: string, amount: number, o: Partial<Commitment> = {}): Commitment => ({
-  id: `c${++n}`, name: `C${n}`, category: 'bill', provider: '', spendType: 'other', frequency: 'monthly', amount, installments: null,
+  id: `c${++n}`, name: `C${n}`, category: 'bill', financier: '', provider: '', spendType: 'other', frequency: 'monthly', amount, installments: null,
   firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account, payGroup: '', notes: '', archivedAt: null, createdAt: '2026-01-01T00:00:00Z', ...o,
 })
 const list = [

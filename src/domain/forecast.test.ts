@@ -8,7 +8,7 @@ import type { Commitment } from './types'
 const TODAY = '2026-11-28'
 const at = (date: string) => cycleIndex(date, 27)
 const make = (id: string, o: Partial<Commitment>): Commitment => ({
-  id, name: id, category: 'loan', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100, installments: null,
+  id, name: id, category: 'loan', financier: '', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100, installments: null,
   firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const A = make('A', { amount: 1000, installments: 60, firstDueDate: '2025-11-27' })

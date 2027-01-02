@@ -6,7 +6,7 @@ import { backupFile, backupSheets } from './backup'
 
 // Fictional data only.
 const commitment = {
-  provider: '', spendType: 'loan', frequency: 'monthly', amount: 1000.5, installments: 3, firstDueDate: '2026-10-27', autoDebit: false, paidByOther: false,
+  financier: 'بنك', provider: 'معرض', spendType: 'loan', frequency: 'monthly', amount: 1000.5, installments: 3, firstDueDate: '2026-10-27', autoDebit: false, paidByOther: false,
   account: '', payGroup: '', notes: '=1+1', archivedAt: null, createdAt: '2026-11-28T09:00:00',
 } as const
 const data: Backup = {
@@ -30,10 +30,10 @@ it('writes an Excel file that reads back with the same values', async () => {
   expect(book.Workbook?.Views?.[0]?.RTL).toBe(true)
   const rows = (i: number) => utils.sheet_to_json<unknown[]>(book.Sheets[book.SheetNames[i]!]!, { header: 1, raw: false, dateNF: 'yyyy-mm-dd' })
   expect(rows(0)).toHaveLength(3)
-  expect(rows(0)[1]!.slice(0, 8)).toEqual(['قرض', 'loan', '', 'loan', 'frequency monthly', '1000.5', '3', '2026-10-27'])
+  expect(rows(0)[1]!.slice(0, 9)).toEqual(['قرض', 'loan', 'بنك', 'معرض', 'loan', 'frequency monthly', '1000.5', '3', '2026-10-27'])
   expect(rows(0)[1]!.slice(-2)).toEqual(['1000.5', 'c1'])
   // Text stays text, also when it looks like a formula
-  expect(book.Sheets[book.SheetNames[0]!]!.M2).toMatchObject({ t: 's', v: '=1+1' })
+  expect(book.Sheets[book.SheetNames[0]!]!.N2).toMatchObject({ t: 's', v: '=1+1' })
   expect(rows(1)[1]).toEqual(['قرض', '2026-11-27', '2026-11-28', '990', 'c1'])
   expect(rows(2)[1]).toEqual(['2026-01-31', 'قهوة', 'restaurants', '12.75', 'بطاقة', 'backup yes'])
   // Leading zeros stay

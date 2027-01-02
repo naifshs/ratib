@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { canRecord, enteredByHand, planCommitment, readPlan, shopName } from './plans'
+import { upgrade } from './options'
 import type { Commitment, SmsMessage } from './types'
 
 const sms = (redactedText: string, o: Partial<SmsMessage> = {}): SmsMessage => ({
   id: 'm1', receivedAt: '2026-11-28T09:00:00Z', sender: '', redactedText, kind: 'purchase', amount: null, currency: null,
   merchant: null, occurredOn: '2026-11-28', status: 'pending', ...o,
 })
-const make = (id: string, o: Partial<Commitment>): Commitment => ({
-  id, name: id, category: 'tabby', provider: '', spendType: 'other', frequency: 'one_time', amount: 100, installments: 1,
+const make = (id: string, o: Partial<Commitment>): Commitment => upgrade({
+  id, name: id, category: 'tabby', financier: '', provider: '', spendType: 'other', frequency: 'one_time', amount: 100, installments: 1,
   firstDueDate: '2026-12-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-10-01T09:00:00Z', ...o,
 })
 const none = { commitments: [], messages: [], rules: [] }

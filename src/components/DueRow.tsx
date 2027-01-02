@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { DueItem } from '../domain/cycle'
+import { parties } from '../domain/options'
 import { useFormat } from '../lib/format'
 import { usePay } from '../lib/pay'
 import { Tile } from './look'
@@ -23,7 +24,7 @@ export default function DueRow({ item, onOpen, inGroup, onPay }: { item: DueItem
           <span className={`block truncate text-sm ${overdue ? 'text-warn' : 'text-muted'}`}>
             {overdue && `${t('item.overdue')} · `}
             {f.date(item.dueDate)}
-            {c.paidByOther ? ` · ${t('item.byOther')}` : autoPaid || (c.autoDebit && !paid) ? ` · ${t('item.auto')}` : c.provider && c.provider !== c.name ? ` · ${c.provider}` : ''}
+            {c.paidByOther ? ` · ${t('item.byOther')}` : autoPaid || (c.autoDebit && !paid) ? ` · ${t('item.auto')}` : parties(c).filter((x) => x !== c.name).map((x) => ` · ${x}`).join('')}
           </span>
         </span>
         <Money value={item.amount} className={inGroup ? '' : 'font-semibold'} />

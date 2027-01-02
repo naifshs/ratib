@@ -47,6 +47,7 @@ function Details({ c, onClose }: { c: Commitment; onClose: () => void }) {
       [t('sheet.progress'), t('list.progress', { done: f.num(p.done), total: f.num(p.total) })] as [string, string],
       [t('sheet.remaining'), f.money(p.remainingAmount)] as [string, string],
     ] : []),
+    ...(c.financier ? [[t('form.financier'), f.option('financier', c.financier)] as [string, string]] : []),
     ...(c.provider ? [[t('form.provider'), c.provider] as [string, string]] : []),
     [t('form.spendType'), f.option('spendType', c.spendType)],
     ...(c.payGroup ? [[t('form.payGroup'), c.payGroup] as [string, string]] : []),

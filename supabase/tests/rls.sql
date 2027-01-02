@@ -86,11 +86,15 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select public.rename_option('spendType', 'fuel', 'car', true);
 select public.rename_option('category', 'loan', 'My loans', false);
 select pg_temp.fails($$select public.rename_option('category', 'My loans', 'tabby', false)$$);
+update commitments set financier = 'Bank', provider = 'Bank' where category = 'My loans';
+select public.rename_option('financier', 'Bank', 'New bank', false);
+select pg_temp.fails($$select public.rename_option('financier', 'New bank', 'tabby', false)$$);
+select pg_temp.fails($$select public.rename_option('financier', 'tamara', 'New bank', false)$$);
 do $$ begin
   if (select array_agg(spend_type || monthly_amount) from budgets) <> array['car150.00']
     or (select spend_type from daily_expenses) <> 'other' or (select spend_type from merchant_rules) <> 'car'
     or not (select hidden from list_options where kind = 'spendType' and value = 'fuel')
-    or (select count(*) from commitments where category = 'My loans') <> 1 then
+    or (select count(*) from commitments where category = 'My loans' and financier = 'New bank' and provider = 'Bank') <> 1 then
     raise exception 'rename_option went wrong';
   end if;
 end $$;

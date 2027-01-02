@@ -2,7 +2,7 @@ import i18n from 'i18next'
 import { create } from 'zustand'
 import { accountOf, ownTransfer } from './domain/accounts'
 import { toISO } from './domain/cycle'
-import { BUILT_IN, optionsToSave } from './domain/options'
+import { BUILT_IN, optionsToSave, upgrade } from './domain/options'
 import { canRecord, enteredByHand, planCommitment, readPlan } from './domain/plans'
 import type { Salary } from './domain/salary'
 import { autoSpendType, messageDate } from './domain/sms'
@@ -239,7 +239,7 @@ export const useStore = create<Store>()((set, get) => {
         // Copies made before salaries had parts kept one net amount in the settings.
         const { netSalary = 0, ...settings } = d.settings as Settings & { netSalary?: number }
         const legacy: Salary[] = netSalary ? [{ fromCycle: 0, reason: 'first', basic: netSalary, review: null, items: [] }] : []
-        set({ ...EMPTY, ...d, salaries: d.salaries ?? legacy, settings: { ...DEFAULTS, ...settings }, syncedAt, status: 'ready' })
+        set({ ...EMPTY, ...d, commitments: d.commitments.map(upgrade), salaries: d.salaries ?? legacy, settings: { ...DEFAULTS, ...settings }, syncedAt, status: 'ready' })
       }
       // Asks the browser not to clear the copy when space runs low
       void navigator.storage?.persist?.().catch(() => undefined)

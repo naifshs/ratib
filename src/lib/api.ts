@@ -1,4 +1,5 @@
 import { cycleIndex, cycleRange } from '../domain/cycle'
+import { upgrade } from '../domain/options'
 import type { Salary } from '../domain/salary'
 import type {
   AccountKey, Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
@@ -40,7 +41,7 @@ const MESSAGE = 'id, received_at, sender, redacted_text, kind, amount, currency,
 const EXPENSE = 'id, date, description, spend_type, amount, method, sms_id'
 /** Cycles of daily expenses kept on the device, besides the current one */
 export const PAST_CYCLES = 12
-const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, paid_by_other, account, pay_group, notes, archived_at, created_at'
+const COMMITMENT = 'id, name, category, financier, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, paid_by_other, account, pay_group, notes, archived_at, created_at'
 
 export async function loadAll(today: string, defaults: Settings) {
   const row = check(await db().from('settings').select(SETTINGS).maybeSingle())
@@ -49,7 +50,7 @@ export async function loadAll(today: string, defaults: Settings) {
   const messages = () => db().from('sms_messages').select(MESSAGE).order('received_at', { ascending: false }).order('id')
   const [salaries, commitments, payments, budgets, expenses, options, rules, accountKeys, pending, handled, token] = await Promise.all([
     all<Salary>((a, b) => db().from('salaries').select('from_cycle, reason, basic, grade, position, review, items').order('from_cycle').range(a, b)),
-    all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
+    all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)).then((r) => r.map(upgrade)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount, sms_id')
       .order('id').range(a, b)),
     all<Budget>((a, b) => db().from('budgets').select('spend_type, monthly_amount').order('spend_type').range(a, b)),
@@ -79,9 +80,9 @@ const saveSettings = async (s: Settings) => void check(await db().from('settings
 
 const saveSalary = async (s: Salary) => void check(await db().from('salaries').upsert(toRow(s)))
 const deleteSalary = async (fromCycle: number) => void check(await db().from('salaries').delete().eq('from_cycle', fromCycle))
-/** Copies made by an older version lack paidByOther, and a row without it would be refused next to one that has it. */
+/** Changes waiting since an older version lack the newer columns, and such a row would be refused next to one that has them. */
 const saveCommitments = async (c: Commitment[]) =>
-  void check(await db().from('commitments').upsert(c.map((x) => toRow({ ...x, paidByOther: x.paidByOther ?? false }))))
+  void check(await db().from('commitments').upsert(c.map((x) => toRow({ ...upgrade(x), paidByOther: x.paidByOther ?? false }))))
 const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
 export const renameOption = async (kind: OptionKind, from: string, to: string, hideOld: boolean) =>
   void check(await db().rpc('rename_option', { p_kind: kind, p_old: from, p_new: to, p_hide_old: hideOld }))

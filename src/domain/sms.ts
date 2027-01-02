@@ -1,5 +1,5 @@
 import { cycleIndex, dueInCycle, missedItems, salaryDate, toISO, type DueItem } from './cycle'
-import { fold } from './options'
+import { fold, parties } from './options'
 import { isBnpl, round2, type MoneyState } from './summary'
 import type { Commitment, MerchantRule, SmsKind, SmsMessage } from './types'
 
@@ -17,7 +17,7 @@ export function suggestSpendType(m: SmsMessage, rules: MerchantRule[], commitmen
   if (!m.merchant) return null
   const key = merchantKey(m.merchant)
   return rules.find((r) => r.merchantPattern === key)?.spendType
-    ?? commitments.find((c) => c.provider && merchantKey(c.provider) === key)?.spendType ?? null
+    ?? commitments.find((c) => parties(c).some((name) => merchantKey(name) === key))?.spendType ?? null
 }
 
 /** One name is the other, or holds it as whole words. */
@@ -34,7 +34,7 @@ const BILLERS = [['الاتصالات السعودية', 'stc'], ['السعود�
 /** A Tabby purchase is paid to Tabby, not to the shop it came from. */
 function isParty(c: Commitment, m: SmsMessage) {
   if (!m.merchant) return false
-  const names = isBnpl(c) ? BNPL_NAMES[c.category]! : [c.provider, c.name].filter(Boolean)
+  const names = isBnpl(c) ? BNPL_NAMES[c.category]! : [c.financier || c.provider, c.name].filter(Boolean)
   const known = (name: string, list: string[]) => list.some((n) => sameName(name, n))
   return known(m.merchant, names)
     || (m.kind === 'bill_payment' && BILLERS.some((b) => known(m.merchant!, b) && names.some((n) => known(n, b))))
@@ -74,7 +74,7 @@ export interface Match {
 
 const CAN_PAY: SmsKind[] = ['purchase', 'bill_payment', 'transfer_out']
 
-/** Due commitments with the message's amount or provider, best first. They are offered, never applied unasked. */
+/** Due commitments with the message's amount or who it paid, best first. They are offered, never applied unasked. */
 export function matchMessage(m: SmsMessage, s: MoneyState, today: string): Match[] {
   if (!CAN_PAY.includes(m.kind)) return []
   const amount = riyals(m)

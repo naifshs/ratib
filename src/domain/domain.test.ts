@@ -13,7 +13,7 @@ const NOW = cycleIndex(TODAY, PAYDAY)
 const at = (date: string) => cycleIndex(date, PAYDAY)
 
 const make = (o: Partial<Commitment>): Commitment => ({
-  id: 'x', name: 'x', category: 'loan', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100,
+  id: 'x', name: 'x', category: 'loan', financier: '', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100,
   installments: null, firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '',
   archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })

@@ -1,6 +1,6 @@
 import { isValid, parseISO } from 'date-fns'
 import { cycleIndex, cycleRange, daysBetween, nextSalary, salaryDate } from './cycle'
-import { fold, mostCommon, usualFor } from './options'
+import { fold, parties, usualFor } from './options'
 import { merchantKey, messageDate, riyals, sameName } from './sms'
 import { round2 } from './round'
 import type { Commitment, MerchantRule, SmsMessage } from './types'
@@ -104,7 +104,7 @@ interface Known {
 /** The name the user already uses for this shop, or the message's own. */
 export function shopName(shop: string, { commitments, messages }: Known): string {
   const key = merchantKey(shop)
-  const names = [...new Set(commitments.map((c) => c.provider).filter(Boolean))]
+  const names = [...new Set(commitments.flatMap(parties))]
   const same = names.find((n) => merchantKey(n) === key)
   if (same) return same
   // What the user called it when completing an earlier message. That purchase carries the message's id.
@@ -132,19 +132,18 @@ function payDay(due: string, bought: string, payday: number): string {
  */
 export function planCommitment(m: SmsMessage, p: Plan, s: Known, payday: number, groupName: string): Commitment {
   const provider = p.shop ? shopName(p.shop, s) : ''
-  const mine = s.commitments.filter((c) => c.category === p.service)
-  const usual = usualFor(provider, true, provider ? s.commitments : [])
+  const usual = usualFor({ financier: p.service, provider }, s.commitments)
   const rule = p.shop && s.rules.find((r) => r.merchantPattern === merchantKey(p.shop!))
   const bought = messageDate(m)
   const once = p.count === 1
   return {
-    id: m.id, name: provider, category: p.service, provider,
+    id: m.id, name: provider, category: p.service, financier: p.service, provider,
     spendType: (rule && rule.spendType) || usual.spendType || 'other',
     frequency: once ? 'one_time' : 'monthly', amount: p.each ?? p.total ?? 0, installments: p.count,
     // Several payments start on the day of purchase; a single one waits for the salary.
     firstDueDate: !once ? bought : p.due ? payDay(p.due, bought, payday) : nextSalary(bought, payday).payOn,
-    autoDebit: false, paidByOther: false, account: usual.account ?? mostCommon(mine.map((c) => c.account)) ?? '',
-    payGroup: mostCommon(mine.map((c) => c.payGroup)) ?? groupName, notes: '', archivedAt: null, createdAt: m.receivedAt,
+    autoDebit: false, paidByOther: false, account: usual.account ?? '',
+    payGroup: usual.payGroup ?? groupName, notes: '', archivedAt: null, createdAt: m.receivedAt,
   }
 }
 

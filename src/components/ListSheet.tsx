@@ -17,10 +17,12 @@ export interface Choice {
  * A list the user controls: pick, search, add, rename and remove.
  * Without `onPick` it only manages the list.
  */
-export default function ListSheet({ kind, choices, value, onPick, onRenamed, onClose }: {
+export default function ListSheet({ kind, choices, value, none, onPick, onRenamed, onClose }: {
   kind: OptionKind
   choices: Choice[]
   value?: string
+  /** text of the row for "no value", if that is a choice */
+  none?: string
   onPick?: (value: string) => void
   onRenamed?: (from: string, to: string) => void
   onClose: () => void
@@ -39,12 +41,12 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
   }
   const shown = choices.filter((c) => fold(f.option(kind, c.value)).includes(fold(query)))
   const isNew = query.trim() !== '' && !choices.some((c) => fold(f.option(kind, c.value)) === fold(query))
-  // Tabby and Tamara are not categories the user can create
-  const allowed = (v: string) => kind !== 'category' || (v !== 'tabby' && v !== 'tamara')
+  // Tabby and Tamara have rules of their own: they are picked as who is paid, never as a category, and keep their names.
+  const fixed = (v: string) => BUILT_IN.financier.includes(v)
 
   function add(close: () => void) {
     const v = resolve(query)
-    if (!allowed(v)) return
+    if (kind === 'category' && fixed(v)) return
     setQuery('')
     if (kind !== 'payGroup') saveOptions([{ kind, value: v, hidden: false }])
     if (onPick) { onPick(v); close() }
@@ -53,7 +55,7 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
   async function rename() {
     if (!editing) return
     const to = resolve(editing.text)
-    if (!to || to === editing.value || !allowed(to)) return setEditing(null)
+    if (!to || to === editing.value || ((kind === 'category' || kind === 'financier') && fixed(to))) return setEditing(null)
     const merges = choices.some((c) => c.value === to)
     if (merges && !confirm(t('lists.mergeConfirm', { from: f.option(kind, editing.value), to: f.option(kind, to) }))) return
     if (await renameOption(kind, editing.value, to)) onRenamed?.(editing.value, to)
@@ -105,8 +107,10 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
                 ) : managing ? (
                   <>
                     <Label name={f.option(kind, c.value)} choice={c} />
-                    <button type="button" className="grid size-11 place-items-center text-main" aria-label={t('lists.rename', { name: f.option(kind, c.value) })}
-                      onClick={() => setEditing({ value: c.value, text: f.option(kind, c.value) })}><Pencil size={19} aria-hidden /></button>
+                    {!fixed(c.value) && (
+                      <button type="button" className="grid size-11 place-items-center text-main" aria-label={t('lists.rename', { name: f.option(kind, c.value) })}
+                        onClick={() => setEditing({ value: c.value, text: f.option(kind, c.value) })}><Pencil size={19} aria-hidden /></button>
+                    )}
                     <button type="button" className="grid size-11 place-items-center text-warn" aria-label={t('lists.remove', { name: f.option(kind, c.value) })}
                       onClick={() => remove(c)}><Trash2 size={19} aria-hidden /></button>
                   </>
@@ -118,6 +122,9 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
                 )}
               </li>
             ))}
+            {none !== undefined && !managing && query === '' && value !== '' && (
+              <li><button type="button" className="min-h-14 w-full text-start text-muted" onClick={() => { onPick?.(''); close() }}>{none}</button></li>
+            )}
           </ul>
           {shown.length === 0 && !isNew && <p className="py-6 text-center text-muted">{t('lists.empty')}</p>}
         </>
