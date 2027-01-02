@@ -14,6 +14,8 @@ const none = { commitments: [], messages: [], rules: [] }
 
 const ONCE = sms('تم تأكيد طلبك للدفع الشهر القادم من FoodApp بمبلغ 50.00 SAR. تاريخ الشراء: 28/11/2026. المبلغ مستحق في 05/01/2027. لمزيد من التفاصيل، زر تطبيق تمارا.')
 const LONG = sms('تم تأكيد عملية الشراء لدى Device Shop. نوع التمويل: تمويل طويل الأجل (مرابحة). إجمالي مبلغ التمويل: 2,000 SAR. الدفعة الشهرية: 210.5 SAR. رقم العقد: **1111. التاريخ: 2026-11-28 08:00:00')
+const BILL = sms('تم تأكيد طلبك 50.00 SAR من FoodApp وإضافته إلى فاتورة. تتبع المدفوعات على تطبيق تابي: https://example.com/x', { kind: 'bill_payment', amount: 50 })
+const SPLIT = sms('تأكيد دفعة مقسمة إلى 4\nالمتجر: Device Shop\nالطلب: 250.50 SAR\nالتاريخ: 28/12/2026', { kind: 'unknown', occurredOn: null })
 
 describe('Tabby and Tamara purchases in messages', () => {
   it('reads a single payment due next month', () => {
@@ -22,7 +24,15 @@ describe('Tabby and Tamara purchases in messages', () => {
   it('reads one monthly payment of long financing, and leaves out the number of payments it does not state', () => {
     expect(readPlan(LONG)).toEqual({ service: 'tabby', shop: 'Device Shop', each: 210.5, total: 2000, count: null, due: null })
   })
-  it('never splits an amount itself', () => {
+  it('reads a purchase added to the next bill', () => {
+    expect(readPlan(BILL)).toEqual({ service: 'tabby', shop: 'FoodApp', each: 50, total: 50, count: 1, due: null })
+  })
+  it('reads an order split into equal payments, from a message that does not name Tamara', () => {
+    expect(readPlan(SPLIT)).toEqual({ service: 'tamara', shop: 'Device Shop', each: 62.63, total: 250.5, count: 4, due: null })
+    // Longer ones can include a profit, so one payment is not worked out
+    expect(readPlan(sms(SPLIT.redactedText.replace('إلى 4', 'إلى 12')))).toMatchObject({ each: null, total: 250.5, count: 12 })
+  })
+  it('never splits an amount in other formats', () => {
     const p = readPlan(sms('تابي: تم تأكيد طلبك من متجر الأجهزة بقيمة 400 ريال على 4 دفعات'))!
     expect(p).toMatchObject({ service: 'tabby', shop: 'متجر الأجهزة', each: null, total: 400, count: 4 })
     expect(canRecord(p)).toBe(false)
@@ -58,6 +68,11 @@ describe('recording them', () => {
   })
   it('starts several payments on the day of purchase, without a number of payments until the user gives it', () => {
     expect(plan(LONG)).toMatchObject({ frequency: 'monthly', installments: null, amount: 210.5, firstDueDate: '2026-11-28' })
+  })
+  it('puts a purchase on the bill of the next salary, and a split one on the day it was bought', () => {
+    expect(plan(BILL)).toMatchObject({ category: 'tabby', frequency: 'one_time', amount: 50, firstDueDate: '2026-12-27' })
+    // A date a month ahead is not the day of purchase
+    expect(plan(SPLIT)).toMatchObject({ category: 'tamara', frequency: 'monthly', installments: 4, amount: 62.63, firstDueDate: '2026-11-28' })
   })
   it('fills in what the user usually has for the shop', () => {
     const before = make('عشاء', { category: 'tamara', provider: 'FoodApp', spendType: 'restaurants', account: 'الرئيسي', payGroup: 'تمارا ١' })

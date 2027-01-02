@@ -19,23 +19,27 @@ export interface Plan {
   due: string | null
 }
 
-/* The two formats seen so far, with made-up values:
+/* The formats seen so far, with made-up values. The last one is Tamara's, though it does not say so:
  *   تم تأكيد طلبك للدفع الشهر القادم من FoodApp بمبلغ 50.00 SAR. تاريخ الشراء: 28/11/2026. المبلغ مستحق في 05/01/2027. لمزيد من التفاصيل، زر تطبيق تمارا.
  *   تم تأكيد عملية الشراء لدى Device Shop. نوع التمويل: تمويل طويل الأجل (مرابحة). إجمالي مبلغ التمويل: 2000 SAR. الدفعة الشهرية: 210 SAR. رقم العقد: **1111. التاريخ: 2026-11-28 08:00:00
+ *   تم تأكيد طلبك 50.00 SAR من FoodApp وإضافته إلى فاتورة. تتبع المدفوعات على تطبيق تابي: https://example.com/x
+ *   تأكيد دفعة مقسمة إلى 4 / المتجر: Device Shop / الطلب: 250.50 SAR / التاريخ: 28/12/2026
  * All patterns read folded text. */
-const CONFIRMED = /تاكيد (?:طلبك|شرا[يئ]ك|(?:عمليه )?(?:ال)?شراء|مشترياتك)|\b(?:order|purchase)\b[^\n]*\bconfirmed|\bconfirmed\b[^\n]*\b(?:order|purchase)\b/
+const CONFIRMED = /تاكيد (?:دفعه مقسمه|طلبك|شرا[يئ]ك|(?:عمليه )?(?:ال)?شراء|مشترياتك)|\b(?:order|purchase)\b[^\n]*\bconfirmed|\bconfirmed\b[^\n]*\b(?:order|purchase)\b/
 const TAMARA = /تمارا|tamara/, TABBY = /تابي|tabby/
 /** Tabby does not name itself in the message about long financing. */
 const TABBY_FINANCE = /نوع التمويل/
-const SHOP = /(?<!\p{L})(?:لدي|من|عند|from|at) (?=\S)(.+?)(?= ?(?:\n|[،,;]|\.(?: |$))| (?:ب?مبلغ|بقيمه|باجمالي|بمجموع|علي \d|for |is |has )|$)/u
+/** One order in equal payments without a profit: the first on the day of purchase, as the card was charged. */
+const SPLIT = /دفعه مقسمه (?:الي|علي) ([2-4])(?!\d)/
+const SHOP = /(?<!\p{L})(?:(?:لدي|من|عند|from|at) |المتجر ?: ?)(?=\S)(.+?)(?= ?(?:\n|[،,;]|\.(?: |$))| (?:واضافته|الطلب|ب?مبلغ|بقيمه|باجمالي|بمجموع|علي \d|for |is |has )|$)/u
 
 const SAR = '(?:sar|sr|ريال|ر\\.? ?س\\.?)'
 const NUMBER = '\\d[\\d,]*(?:\\.\\d{1,2})?'
 const MONEY = `[^\\d\\n]{0,12}?(?:(${NUMBER}) ?${SAR}|${SAR} ?(${NUMBER}))(?![\\p{L}\\d])`
 const EACH = new RegExp(`(?:الدفعه الشهريه|القسط الشهري|قيمه (?:كل )?(?:ال)?(?:دفعه|قسط)|monthly (?:payment|instal{1,2}ment))${MONEY}`, 'u')
-const TOTAL = new RegExp(`(?:مبلغ التمويل|ب?مبلغ|بقيمه|باجمالي|بمجموع|(?:order|purchase) of|for)${MONEY}`, 'u')
-const COUNT = /(?<![\d/.,-])(\d{1,2}) (?:دفعات|دفعه|اقساط|قسطا?|payments|instal{1,2}ments)(?!\p{L})/gu
-const ONCE = /للدفع (?:في )?الشهر (?:القادم|المقبل)|المبلغ مستحق|pay (?:it )?next month/
+const TOTAL = new RegExp(`(?:مبلغ التمويل|تاكيد طلبك|الطلب ?:|ب?مبلغ|بقيمه|باجمالي|بمجموع|(?:order|purchase) of|for)${MONEY}`, 'u')
+const COUNT = /(?<![\d/.,-])(\d{1,2}) (?:دفعات|دفعه|اقساط|قسطا?|payments|instal{1,2}ments)(?!\p{L})|مقسمه (?:الي|علي) (\d{1,2})(?!\d)/gu
+const ONCE = /للدفع (?:في )?الشهر (?:القادم|المقبل)|المبلغ مستحق|اضافته الي (?:ال)?فاتور|pay (?:it )?next month/
 const DUE = /(?:مستحق\p{L}*|الاستحقاق|\bdue\b)[^\d\n]{0,12}(?:(\d{1,2})[/-](\d{1,2})[/-](\d{4})|(\d{4})-(\d{1,2})-(\d{1,2}))(?!\d)/u
 
 const money = (s: string, re: RegExp) => {
@@ -60,7 +64,7 @@ export function readPlan(m: SmsMessage): Plan | null {
   const start = s.search(CONFIRMED)
   if (start < 0 || m.kind === 'declined' || m.kind === 'refund') return null
   const from = `${fold(m.sender)} ${s}`
-  const service = TAMARA.test(from) ? 'tamara' : TABBY.test(from) || TABBY_FINANCE.test(s) ? 'tabby' : null
+  const service = TAMARA.test(from) || /دفعه مقسمه/.test(s) ? 'tamara' : TABBY.test(from) || TABBY_FINANCE.test(s) ? 'tabby' : null
   if (!service) return null
 
   const found = SHOP.exec(s.slice(start))
@@ -69,11 +73,13 @@ export function readPlan(m: SmsMessage): Plan | null {
   // The bank's message about paying the service, not a purchase through it
   if (shop && (TAMARA.test(fold(shop)) || TABBY.test(fold(shop)))) return null
 
-  const counts = new Set([...s.matchAll(COUNT)].map((x) => Number(x[1])))
+  const counts = new Set([...s.matchAll(COUNT)].map((x) => Number(x[1] ?? x[2])))
   const said = counts.size === 1 ? [...counts][0]! : null
   const once = said === null ? counts.size === 0 && ONCE.test(s) : said === 1
-  const each = money(s, EACH)
-  const total = money(s, TOTAL) ?? (each === null ? riyals(m) : null)
+  const stated = money(s, EACH)
+  const total = money(s, TOTAL) ?? (stated === null ? riyals(m) : null)
+  const parts = SPLIT.exec(s)?.[1]
+  const each = stated ?? (parts && total ? round2(total / Number(parts)) : null)
   return once && each === null
     ? { service, shop, each: total, total, count: 1, due: dueDate(s, messageDate(m)) }
     : { service, shop, each, total, count: said, due: null }
