@@ -18,7 +18,7 @@ const data: Backup = {
   budgets: [{ spendType: 'fuel', monthlyAmount: 300 }],
   expenses: [{ id: 'e1', date: '2026-01-31', description: 'قهوة', spendType: 'restaurants', amount: 12.75, method: 'بطاقة', smsId: 'm1' }],
   options: [{ kind: 'provider', value: 'مقهى', hidden: false }, { kind: 'provider', value: 'مخفي', hidden: true }],
-  rules: [], messages: [], token: null,
+  rules: [], accountKeys: [{ key: '0123', account: 'Main' }], messages: [], token: null,
 }
 
 it('writes an Excel file that reads back with the same values', async () => {
@@ -36,7 +36,8 @@ it('writes an Excel file that reads back with the same values', async () => {
   expect(book.Sheets[book.SheetNames[0]!]!.L2).toMatchObject({ t: 's', v: '=1+1' })
   expect(rows(1)[1]).toEqual(['قرض', '2026-11-27', '2026-11-28', '990', 'c1'])
   expect(rows(2)[1]).toEqual(['2026-01-31', 'قهوة', 'restaurants', '12.75', 'بطاقة', 'backup yes'])
-  expect(rows(5)).toHaveLength(2)
+  // Leading zeros stay
+  expect(rows(5)[2]).toEqual(['accounts title', 'Main', '0123'])
   expect(rows(6).slice(1).map((r) => [r[0], r[2], r[5]])).toEqual([
     ['2026-11-27', 'salary basic', '5000'], ['2026-11-27', 'Pension', '-450'], ['2026-11-27', 'salary net', '4550'],
   ])

@@ -33,6 +33,8 @@ insert into merchant_rules values (default, 'shop', 'fuel');
 insert into ingest_tokens (token_hash) values ('hash');
 insert into list_options (kind, value) values ('provider', 'Shop');
 insert into salaries (from_cycle, basic) values (24323, 1000);
+insert into account_keys (key, account) values ('1234', 'Card');
+update settings set main_account = 'Card';
 
 -- User B sees and changes nothing of A's
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
@@ -40,7 +42,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['settings', 'commitments', 'payments', 'sms_messages', 'daily_expenses',
-    'budgets', 'merchant_rules', 'ingest_tokens', 'list_options', 'salaries'] loop
+    'budgets', 'merchant_rules', 'ingest_tokens', 'list_options', 'salaries', 'account_keys'] loop
     perform pg_temp.affects(format('select * from public.%I', t), 0);
     perform pg_temp.affects(format('update public.%I set user_id = user_id', t), 0);
     perform pg_temp.affects(format('delete from public.%I', t), 0);
@@ -170,6 +172,8 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into daily_expenses (date, amount, method) values ('2026-01-03', 9, 'Card');
 select public.rename_option('account', 'Card', 'Bank card', false);
 select pg_temp.affects($$select * from daily_expenses where method = 'Bank card'$$, 1);
+select pg_temp.affects($$select * from account_keys where account = 'Bank card'$$, 1);
+select pg_temp.affects($$select * from settings where main_account = 'Bank card'$$, 1);
 
 -- A reset deletes the user's own entries, and keeps the settings, the salary and the token
 set role anon;
@@ -184,7 +188,7 @@ select public.reset_data();
 do $$
 declare t text;
 begin
-  foreach t in array array['commitments', 'payments', 'sms_messages', 'daily_expenses', 'budgets', 'merchant_rules', 'list_options'] loop
+  foreach t in array array['commitments', 'payments', 'sms_messages', 'daily_expenses', 'budgets', 'merchant_rules', 'list_options', 'account_keys'] loop
     perform pg_temp.affects(format('select * from public.%I', t), 0);
   end loop;
 end $$;

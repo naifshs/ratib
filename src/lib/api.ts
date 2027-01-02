@@ -1,7 +1,7 @@
 import { cycleIndex, cycleRange } from '../domain/cycle'
 import type { Salary } from '../domain/salary'
 import type {
-  Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
+  AccountKey, Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
 } from '../domain/types'
 import { ServerError } from './outbox'
 import { supabase } from './supabase'
@@ -47,7 +47,7 @@ export async function loadAll(today: string, defaults: Settings) {
   const settings = row ? fromRow<Settings>(row) : defaults
   const since = cycleRange(cycleIndex(today, settings.payday) - PAST_CYCLES, settings.payday).start
   const messages = () => db().from('sms_messages').select(MESSAGE).order('received_at', { ascending: false }).order('id')
-  const [salaries, commitments, payments, budgets, expenses, options, rules, pending, handled, token] = await Promise.all([
+  const [salaries, commitments, payments, budgets, expenses, options, rules, accountKeys, pending, handled, token] = await Promise.all([
     all<Salary>((a, b) => db().from('salaries').select('from_cycle, reason, basic, grade, position, review, items').order('from_cycle').range(a, b)),
     all<Commitment>((a, b) => db().from('commitments').select(COMMITMENT).order('id').range(a, b)),
     all<Payment>((a, b) => db().from('payments').select('id, commitment_id, cycle_index, paid_at, actual_amount, sms_id')
@@ -56,12 +56,13 @@ export async function loadAll(today: string, defaults: Settings) {
     all<DailyExpense>((a, b) => db().from('daily_expenses').select(EXPENSE).gte('date', since).order('id').range(a, b)),
     all<ListOption>((a, b) => db().from('list_options').select('kind, value, hidden').order('kind').order('value').range(a, b)),
     all<MerchantRule>((a, b) => db().from('merchant_rules').select('merchant_pattern, spend_type').order('merchant_pattern').range(a, b)),
+    all<AccountKey>((a, b) => db().from('account_keys').select('key, account').order('key').range(a, b)),
     all<SmsMessage>((a, b) => messages().eq('status', 'pending').range(a, b)),
     messages().neq('status', 'pending').limit(60).then((r) => (check(r) ?? []).map((m) => fromRow<SmsMessage>(m))),
     db().from('ingest_tokens').select('id, created_at, last_used_at').is('revoked_at', null)
       .order('created_at', { ascending: false }).limit(1).maybeSingle().then((r) => { const t = check(r); return t && fromRow<IngestToken>(t) }),
   ])
-  return { settings, salaries, commitments, payments, budgets, expenses, options, rules, messages: [...pending, ...handled], token }
+  return { settings, salaries, commitments, payments, budgets, expenses, options, rules, accountKeys, messages: [...pending, ...handled], token }
 }
 
 /** Everything, for a backup file */
@@ -106,6 +107,8 @@ const ignoreSms = async (id: string) =>
   void check(await db().from('sms_messages').update({ status: 'ignored' }).eq('id', id).eq('status', 'pending'))
 const saveExpense = async (e: DailyExpense) => void check(await db().from('daily_expenses').upsert(toRow(e)))
 const deleteExpense = async (id: string) => void check(await db().from('daily_expenses').delete().eq('id', id))
+const saveAccountKeys = async (k: AccountKey[]) => void check(await db().from('account_keys').upsert(k))
+const deleteAccountKeys = async (keys: string[]) => void check(await db().from('account_keys').delete().in('key', keys))
 const saveBudget = async (b: Budget) => void check(await db().from('budgets').upsert(toRow(b)))
 
 /**
@@ -114,7 +117,7 @@ const saveBudget = async (b: Budget) => void check(await db().from('budgets').up
  */
 const CHANGES = {
   saveSettings, saveSalary, deleteSalary, saveCommitments, saveOptions, deleteCommitment, savePayments, deletePayments,
-  confirmSms, reopenSms, ignoreSms, saveExpense, deleteExpense, saveBudget,
+  confirmSms, reopenSms, ignoreSms, saveExpense, deleteExpense, saveBudget, saveAccountKeys, deleteAccountKeys,
 }
 type Changes = typeof CHANGES
 export interface Call {

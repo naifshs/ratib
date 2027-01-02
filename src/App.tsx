@@ -5,6 +5,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { applyLanguage } from './i18n'
 import { useFormat } from './lib/format'
 import { hasStoredSession, supabase } from './lib/supabase'
+import Accounts from './screens/Accounts'
 import Commitments from './screens/Commitments'
 import CommitmentForm from './screens/CommitmentForm'
 import Forecast from './screens/Forecast'
@@ -103,6 +104,7 @@ function Shell() {
           <Route path="/add" element={<CommitmentForm key="add" />} />
           <Route path="/edit/:id" element={<CommitmentForm key={pathname} />} />
           <Route path="/forecast" element={<Forecast />} />
+          <Route path="/accounts" element={<Accounts />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/spending" element={<Spending />} />
           <Route path="/salary" element={<Salary />} />

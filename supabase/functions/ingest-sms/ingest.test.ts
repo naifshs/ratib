@@ -31,6 +31,20 @@ describe('parsing', () => {
     expect(read('سجّل مصروف: 25.5 ريال لدى قهوة الصباح')).toMatchObject({ kind: 'purchase', amount: 25.5, currency: 'SAR', merchant: 'قهوة الصباح' })
   })
   it.each([
+    ['شراء-POS\nبـ12 SAR\nمنCORNER CA\nمدى-ابل*1234\n28/11/26 12:40', 12, 'CORNER CA'],
+    ['شراء انترنت\nبـ73.25 SAR\nمن9876*\nمنBOOK Shop\nمدى-ابل*1234\n28/11/26 11:05', 73.25, 'BOOK Shop'],
+    ['شراء PoS\nمن4321;فيزا-Apple Pay\nبـ1,084.50SR\nمنمحطة الوادي \n28/11/26 14:10', 1084.5, 'محطة الوادي'],
+    ['شراء-POS\nبـ9 SAR\nمن7 DAYS\nمدى-ابل*1234\n28/11/26 12:40', 9, '7 DAYS'],
+    ['شراء-POS\nبـ9 SAR\nمن9876*\nمدى-ابل*1234\n28/11/26 12:40', 9, null],
+  ])('reads labels stuck to their values: %s', (text, amount, merchant) => {
+    expect(read(text)).toEqual({ kind: 'purchase', amount, currency: 'SAR', merchant, occurredOn: '2026-11-28' })
+  })
+  it('reads a transfer with stuck labels, and one between own accounts', () => {
+    expect(read('حوالة داخلية صادرة\nبـ700 SAR\nمن9876*\nالى5555*\nالىمحمد علي')).toMatchObject({ kind: 'transfer_out', amount: 700, merchant: 'محمد علي' })
+    expect(read('حوالة واردة\nبـ700 SAR\nالى9876*\nمنمحمد علي')).toMatchObject({ kind: 'transfer_in', amount: 700, merchant: 'محمد علي' })
+    expect(read('تحويل بين حساباتك\nمبلغ: 700 ريال')).toMatchObject({ kind: 'transfer_out', amount: 700, merchant: null })
+  })
+  it.each([
     ['سداد فاتورة\nالجهة: شركة الاتصالات\nالمبلغ: 290 ر.س', 'bill_payment', 290, 'شركة الاتصالات'],
     ['حوالة محلية صادرة\nالمبلغ: SAR 700\nإلى: محمد علي\nمن: **1234', 'transfer_out', 700, 'محمد علي'],
     ['حوالة واردة\nمبلغ: 700 ريال\nمن: محمد علي', 'transfer_in', 700, 'محمد علي'],

@@ -49,6 +49,7 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
     [t('settings.lists'), [
       head('backup.list', 'form.name', 'form.spendType'),
       ...d.options.filter((o) => !o.hidden).map((o): Row => [t(`lists.${o.kind}`), option(o.kind, o.value), null]),
+      ...d.accountKeys.map((k): Row => [t('accounts.title'), k.account, k.key]),
       ...d.rules.map((r): Row => [t('backup.rules'), r.merchantPattern, option('spendType', r.spendType)]),
     ]],
     [t('salary.title'), [

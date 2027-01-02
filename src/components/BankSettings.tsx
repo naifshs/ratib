@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -66,6 +67,10 @@ export default function BankSettings() {
             onChange={(e) => void saveSettings({ ...settings, autoConfirm: e.target.checked })} />
         </label>
       </section>
+      <Link to="/accounts" className="card mt-3 flex min-h-16 items-center gap-3 px-5">
+        <span className="flex-1 font-semibold">{t('accounts.title')}</span>
+        <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+      </Link>
       <div className="mt-2 flex justify-between px-1 font-semibold text-main">
         <Link to="/messages" className="flex min-h-11 items-center">{t('bank.open')}</Link>
         <a href={GUIDE} target="_blank" rel="noreferrer" className="flex min-h-11 items-center">{t('bank.guide')}</a>

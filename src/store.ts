@@ -1,10 +1,11 @@
 import { create } from 'zustand'
+import { accountOf, ownTransfer } from './domain/accounts'
 import { toISO } from './domain/cycle'
 import { BUILT_IN, optionsToSave } from './domain/options'
 import type { Salary } from './domain/salary'
 import { autoSpendType, messageDate } from './domain/sms'
 import type {
-  Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
+  AccountKey, Budget, Commitment, DailyExpense, IngestToken, ListOption, MerchantRule, OptionKind, Payment, Settings, SmsMessage,
 } from './domain/types'
 import * as api from './lib/api'
 import { openDevice, type Device } from './lib/device'
@@ -24,6 +25,8 @@ export interface Data {
   expenses: DailyExpense[]
   options: ListOption[]
   rules: MerchantRule[]
+  /** what shows the user's own accounts in bank messages */
+  accountKeys: AccountKey[]
   /** every pending bank message, and the latest handled ones */
   messages: SmsMessage[]
   /** the working ingest token, without its value */
@@ -75,6 +78,8 @@ interface Store extends Data {
   /** An amount of 0 means no budget. */
   saveBudget: (b: Budget) => void
   saveOptions: (o: ListOption[]) => void
+  saveAccountKeys: (k: AccountKey[]) => void
+  deleteAccountKeys: (keys: string[]) => void
   /** Marks a bank message as handled together with what it records. */
   confirmMessage: (id: string, effects: api.SmsEffects) => void
   ignoreMessage: (id: string) => void
@@ -95,7 +100,7 @@ interface Store extends Data {
 }
 export type Backup = Awaited<ReturnType<typeof api.loadBackup>>
 
-const EMPTY: Data = { settings: DEFAULTS, salaries: [], commitments: [], payments: [], budgets: [], expenses: [], options: [], rules: [], messages: [], token: null }
+const EMPTY: Data = { settings: DEFAULTS, salaries: [], commitments: [], payments: [], budgets: [], expenses: [], options: [], rules: [], accountKeys: [], messages: [], token: null }
 const FRESH = { ...EMPTY, status: 'idle', offline: false, waiting: 0, syncedAt: null, stored: true, problem: null, toast: null } as const
 const RETRY_MS = 30_000
 /** No answer for this long is shown as no connection, while the request goes on. */
@@ -179,15 +184,21 @@ export const useStore = create<Store>()((set, get) => {
 
   /** Not to be filed again: ones the server refused, and ones the user took back. */
   const filed = new Set<string>()
-  /** Files purchases from known merchants, if the user turned that on. */
+  /** Files purchases from known merchants and transfers between known accounts, if the user turned that on. */
   function fileKnown() {
     if (!get().settings.autoConfirm) return
     for (const m of get().messages) {
+      if (m.status === 'pending' && !filed.has(m.id) && ownTransfer(m, get().accountKeys)) {
+        filed.add(m.id)
+        get().confirmMessage(m.id, {})
+        continue
+      }
       const spendType = autoSpendType(m, get(), get().rules, get().today)
       if (spendType === null || filed.has(m.id)) continue
       filed.add(m.id)
       get().confirmMessage(m.id, { expense: {
-        id: crypto.randomUUID(), date: messageDate(m), description: m.merchant!, spendType, amount: m.amount!, method: '', smsId: m.id,
+        id: crypto.randomUUID(), date: messageDate(m), description: m.merchant!, spendType, amount: m.amount!,
+        method: accountOf(m, get().accountKeys) ?? '', smsId: m.id,
       } })
     }
   }
@@ -296,6 +307,13 @@ export const useStore = create<Store>()((set, get) => {
     saveBudget: (b) => commit(
       { budgets: [...get().budgets.filter((x) => x.spendType !== b.spendType), b] }, api.call('saveBudget', b)),
     saveOptions: (rows) => commit({ options: merge(get().options, rows) }, api.call('saveOptions', rows)),
+    saveAccountKeys: (rows) => {
+      commit({ accountKeys: [...get().accountKeys.filter((k) => !rows.some((r) => r.key === k.key)), ...rows] }, api.call('saveAccountKeys', rows))
+      fileKnown()
+    },
+    deleteAccountKeys: (keys) => {
+      if (keys.length) commit({ accountKeys: get().accountKeys.filter((k) => !keys.includes(k.key)) }, api.call('deleteAccountKeys', keys))
+    },
 
     confirmMessage: (id, effects) => {
       const { payments, expenses, rules } = get()

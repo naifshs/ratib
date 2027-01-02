@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, CircleHelp, MessageSquareText, ReceiptText, ShoppingBag, Undo2, type LucideIcon } from 'lucide-react'
+import { ChevronDown, CreditCard, ArrowLeftRight, Ban, CircleHelp, MessageSquareText, ReceiptText, ShoppingBag, Undo2, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import MessageSheet from '../components/MessageSheet'
 import { Segments } from '../components/ui'
 import { useMessages, type Reading } from '../lib/messages'
 import type { SmsKind, SmsMessage } from '../domain/types'
+import { unknownNumbers } from '../domain/accounts'
 import { messageDate } from '../domain/sms'
 import { useFormat } from '../lib/format'
 import { useStore } from '../store'
@@ -20,7 +21,8 @@ type View = (typeof VIEWS)[number]
 export default function Messages() {
   const { t } = useTranslation()
   const f = useFormat()
-  const { messages, token } = useStore()
+  const { messages, token, accountKeys } = useStore()
+  const unlinked = unknownNumbers(messages, accountKeys)
   const { read } = useMessages()
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState<string | null>(null)
@@ -34,6 +36,17 @@ export default function Messages() {
       <h1 className="mb-4 px-1 text-2xl font-bold">{t('sms.title')}</h1>
       <Segments label={t('sms.title')} value={view} onChange={(v: View) => setParams({ view: v }, { replace: true })}
         options={[['pending', pending.length ? t('sms.pendingCount', { n: f.num(pending.length) }) : t('sms.pending')], ['handled', t('sms.handled')]]} />
+
+      {unlinked.length > 0 && (
+        <Link to="/accounts" className="card mt-4 flex min-h-16 items-center gap-3 px-5 py-3">
+          <CreditCard size={22} strokeWidth={1.8} className="shrink-0 text-main" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{t('accounts.unknown')}</span>
+            <span dir="ltr" className="block truncate text-sm text-muted rtl:text-end">{unlinked.flatMap((g) => g.numbers).map((n) => `*${n}`).join('  ·  ')}</span>
+          </span>
+          <ChevronDown size={18} className="-rotate-90 text-muted rtl:rotate-90" aria-hidden />
+        </Link>
+      )}
 
       {view === 'pending' ? (
         pending.length ? (
@@ -77,7 +90,8 @@ function Amount({ m }: { m: SmsMessage }) {
 function Pending({ m, reading, onOpen }: { m: SmsMessage; reading: Reading; onOpen: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { ignore } = useMessages()
+  const { ignore, accountOf } = useMessages()
+  const account = accountOf(m)
   const { question, quick } = reading
   return (
     <article className="card p-4" aria-label={m.merchant ?? t(`sms.kind.${m.kind}`)}>
@@ -85,7 +99,7 @@ function Pending({ m, reading, onOpen }: { m: SmsMessage; reading: Reading; onOp
         <Icon kind={m.kind} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{m.merchant ?? t(`sms.kind.${m.kind}`)}</p>
-          <p className="truncate text-sm text-muted">{m.merchant && `${t(`sms.kind.${m.kind}`)} · `}{f.date(messageDate(m))}</p>
+          <p className="truncate text-sm text-muted">{m.merchant && `${t(`sms.kind.${m.kind}`)} · `}{f.date(messageDate(m))}{account && ` · ${account}`}</p>
         </div>
         <Amount m={m} />
       </div>

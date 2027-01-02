@@ -27,7 +27,7 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
 }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { commitments, saveOptions, saveCommitments, renameOption } = useStore()
+  const { commitments, accountKeys, deleteAccountKeys, saveOptions, saveCommitments, renameOption } = useStore()
   const [query, setQuery] = useState('')
   const [managing, setManaging] = useState(!onPick)
   const [editing, setEditing] = useState<{ value: string; text: string } | null>(null)
@@ -70,6 +70,7 @@ export default function ListSheet({ kind, choices, value, onPick, onRenamed, onC
     }
     if (c.count > 0 && !confirm(t('lists.hideConfirm', { name, count: c.count, n: f.num(c.count) }))) return
     saveOptions([{ kind, value: c.value, hidden: true }])
+    if (kind === 'account') deleteAccountKeys(accountKeys.filter((k) => k.account === c.value).map((k) => k.key))
   }
 
   return (

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isNumber, keyToLearn } from '../domain/accounts'
 import { listOptions } from '../domain/options'
 import { byPurchaseUse, messageDate, payableItems, riyals, suggestSpendType } from '../domain/sms'
 import { round2 } from '../domain/summary'
@@ -12,16 +13,16 @@ import ChipPicker from './ChipPicker'
 import { Tile } from './look'
 import { Money, Sheet } from './ui'
 
-type As = 'expense' | 'payment' | 'refund' | 'none'
+type As = 'expense' | 'payment' | 'refund' | 'own' | 'none'
 
 /** What each kind of message can be. Transfers start with no answer, so they are never expenses by default. */
 const CHOICES: Record<SmsKind, As[]> = {
-  purchase: ['expense', 'payment'],
-  bill_payment: ['payment', 'expense'],
-  transfer_out: ['none', 'payment', 'expense'],
-  transfer_in: ['none', 'refund'],
+  purchase: ['expense', 'payment', 'own'],
+  bill_payment: ['payment', 'expense', 'own'],
+  transfer_out: ['own', 'payment', 'expense'],
+  transfer_in: ['own', 'none', 'refund'],
   refund: ['refund', 'none'],
-  unknown: ['expense', 'payment', 'refund', 'none'],
+  unknown: ['expense', 'payment', 'refund', 'own'],
   declined: [],
 }
 const FIRST: Partial<Record<SmsKind, As>> = { purchase: 'expense', refund: 'refund', bill_payment: 'payment' }
@@ -29,14 +30,15 @@ const FIRST: Partial<Record<SmsKind, As>> = { purchase: 'expense', refund: 'refu
 export default function MessageSheet({ m, onClose }: { m: SmsMessage; onClose: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { reopen, outcome } = useMessages()
+  const { reopen, outcome, accountOf } = useMessages()
+  const account = accountOf(m)
   return (
     <Sheet tall={m.status === 'pending'} title={m.merchant ?? t(`sms.kind.${m.kind}`)} onClose={onClose}>
       {(close) => (
         <div className="space-y-6">
           <div>
             <p className="mb-2 px-1 text-sm text-muted">
-              {t(`sms.kind.${m.kind}`)} · {f.dateTime(m.receivedAt)}{m.sender && ` · ${m.sender}`}
+              {t(`sms.kind.${m.kind}`)} · {f.dateTime(m.receivedAt)}{account && ` · ${account}`}{m.sender && ` · ${m.sender}`}
             </p>
             <p dir="auto" className="rounded-2xl bg-sunk px-4 py-3 text-sm break-words whitespace-pre-line">{m.redactedText}</p>
           </div>
@@ -62,10 +64,12 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
   const f = useFormat()
   const state = useStore()
   const { commitments, options, rules, expenses, today } = state
-  const { read, addExpense, payItems, settle, ignore } = useMessages()
+  const { read, addExpense, payItems, settle, settleOwn, ignore, accountOf } = useMessages()
   // The first reading stays, so nothing moves while the sheet is open.
-  const [{ matches, best }] = useState(() => read(m))
-  const [as, setAs] = useState<As | null>(matches.length ? 'payment' : FIRST[m.kind] ?? null)
+  const [{ own, matches, best }] = useState(() => read(m))
+  const [as, setAs] = useState<As | null>(own !== null ? 'own' : matches.length ? 'payment' : FIRST[m.kind] ?? null)
+  const [account, setAccount] = useState(own ?? '')
+  const learns = keyToLearn(m)
   const [amount, setAmount] = useState(String(riyals(m) ?? ''))
   const [date, setDate] = useState(messageDate(m))
   const [description, setDescription] = useState(m.merchant ?? '')
@@ -93,7 +97,8 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
 
   function submit() {
     if (!as || missing.length) return setShowMissing(true)
-    if (as === 'none') settle(m)
+    if (as === 'own') settleOwn([m], account)
+    else if (as === 'none') settle(m)
     else if (as === 'payment') {
       const group = picked[0]!.commitment.payGroup
       const name = picked.length === 1 ? picked[0]!.commitment.name
@@ -121,7 +126,7 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
           {CHOICES[m.kind].map((x) => (
             <button key={x} type="button" aria-pressed={x === as} onClick={() => { setAs(x); setShowMissing(false) }}
               className={`min-h-13 rounded-2xl px-3 py-2 text-[0.9375rem] ${x === as ? 'bg-main font-semibold text-on-main' : 'bg-sunk'}`}>
-              {t(`sms.as.${m.kind === 'transfer_in' && x === 'none' ? 'income' : x}`)}
+              {t(`sms.as.${m.kind === 'transfer_in' && x !== 'refund' ? (x === 'own' ? 'ownFrom' : 'income') : x}`)}
             </button>
           ))}
         </div>
@@ -173,7 +178,14 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
           </label>
         </>
       )}
-      {as === 'none' && <p className="px-1 text-sm text-muted">{t('sms.addsNothing')}</p>}
+      {as === 'own' && learns && (
+        <div className="[&_.chip]:bg-sunk [&_.chip[aria-pressed=true]]:bg-main">
+          <ChipPicker label={t('sms.whichAccount')} kind="account" value={account} onChange={setAccount}
+            choices={listOptions('account', commitments, options).filter((o) => o.value !== accountOf(m))}
+            hint={account ? t('sms.learns', { key: isNumber(learns) ? `*${learns}` : m.merchant }) : undefined} />
+        </div>
+      )}
+      {(as === 'none' || as === 'own') && <p className="px-1 text-sm text-muted">{t('sms.addsNothing')}</p>}
 
       <div className="space-y-2">
         {showMissing && (missing.length > 0 || !as) && (

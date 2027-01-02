@@ -310,8 +310,10 @@
       "expense": "Expense",
       "payment": "Commitment payment",
       "refund": "Refund, lowers spending",
-      "none": "To my own account",
-      "income": "Income or my own account"
+      "none": "Not counted",
+      "income": "Income",
+      "own": "To my own account",
+      "ownFrom": "From my own account"
     },
     "whichCommitment": "Commitment",
     "nothingDue": "Nothing is due.",
@@ -337,7 +339,18 @@
     "wasIgnored": "Ignored",
     "wasDeclined": "Declined, not counted",
     "reopen": "Move back to waiting",
-    "reopenHint": "The expense or payment recorded from it is removed."
+    "reopenHint": "The expense or payment recorded from it is removed.",
+    "askOwn": "Transfer to your account “{{account}}”?",
+    "askOwnFrom": "Came from your account “{{account}}”?",
+    "askOwnPlain": "Transfer between your accounts?",
+    "askHalf": "The same amount left one account and arrived in another. Is it a transfer between your accounts?",
+    "yesOwn": "Yes, between my accounts",
+    "didOwn": "Transfer between your accounts, not counted",
+    "wasOwn": "Transfer to {{account}}",
+    "wasOwnFrom": "Transfer from {{account}}",
+    "wasOwnPlain": "Transfer between your accounts",
+    "whichAccount": "Which account?",
+    "learns": "“{{key}}” will be known as this account in future messages."
   },
   "bank": {
     "intro": "A shortcut on your iPhone sends bank messages to Ratib. Create a secret token for the shortcut, then follow the guide.",
@@ -362,7 +375,7 @@
     "revoke": "Stop token",
     "revokeConfirm": "No new messages will arrive until you create another token. Stop it?",
     "auto": "Auto-confirm known merchants",
-    "autoHint": "Purchases from merchants you confirmed before are added without asking."
+    "autoHint": "Purchases from merchants you confirmed before are added without asking, and transfers between your accounts are not counted."
   },
   "offline": {
     "title": "No internet",
@@ -425,7 +438,7 @@
     "sms_confirmed": "Confirmed",
     "sms_ignored": "Ignored",
     "reset": "Delete all data",
-    "resetWhat": "This deletes your commitments, payments, budgets, expenses, bank messages and lists. Your salary, payday and shortcut token stay.",
+    "resetWhat": "This deletes your commitments, payments, budgets, expenses, bank messages, lists and linked cards. Your salary, payday and shortcut token stay.",
     "resetForever": "This cannot be undone. Prepare an Excel backup first if you need the data.",
     "resetWord": "DELETE",
     "resetType": "Type {{word}} to confirm",
@@ -551,5 +564,26 @@
     "paid": "{{paid}} of it is paid, {{left}} left",
     "hint": "All commitments paid from this account. Daily expenses are not included.",
     "main": "The account your salary arrives in"
+  },
+  "accounts": {
+    "title": "My accounts and cards",
+    "intro": "Ratib knows your account by the last digits of the card or account in the bank message.",
+    "unknown": "Cards not linked yet",
+    "seen_one": "In one message",
+    "seen_other": "In {{n}} messages",
+    "which": "Which account?",
+    "linked": "Linked to {{account}}",
+    "unlinked": "{{key}} unlinked",
+    "unlink": "Unlink {{key}}",
+    "mine": "Accounts",
+    "noKeys": "No linked card.",
+    "addKey": "Link a number or name",
+    "keyLabel": "The last 4 digits of the card or account, or the wallet's name as the message shows it",
+    "keyBad": "Enter the last 4 digits, or a name.",
+    "manage": "Add an account or edit names",
+    "wallets": "Wallets",
+    "walletHint": "Banks report adding money to a wallet as a purchase. If the wallet is here, Ratib knows it is a transfer between your accounts and does not count it as an expense.",
+    "walletNote": "What you spend from the wallet counts when its message arrives, or when you add it yourself.",
+    "addWallet": "Add a wallet"
   }
 }

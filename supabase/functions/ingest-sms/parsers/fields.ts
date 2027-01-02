@@ -14,7 +14,7 @@ const KINDS: [Kind, RegExp][] = [
   ['purchase', word('سجل مصروف')],
   ['bill_payment', word('(?:ل|ال)?سداد|مدفوعات|(?:دفع )?(?:ال)?فاتوره|sadad|bill(?: payment)?')],
   ['transfer_in', word('(?:ال)?(?:حواله|تحويل)(?: [\\p{L}]+)? وارد[هة]?|ايداع|اضافه مبلغ|incoming|received|credited|deposit(?:ed)?')],
-  ['transfer_out', word('(?:ال)?(?:حواله|تحويل)(?: [\\p{L}]+)? صادر[هة]?|outgoing|transfer(?:red)? to|sent to')],
+  ['transfer_out', word('(?:ال)?(?:حواله|تحويل)(?: [\\p{L}]+)? صادر[هة]?|(?:ال)?(?:حواله|تحويل)(?: داخلي[هة]?)? بين حسابا\\p{L}+|(?:transfer )?between your accounts|outgoing|transfer(?:red)? to|sent to')],
   ['purchase', word('(?:ال)?شراء|(?:ال)?مشتريات|نقاط (?:ال)?بيع|purchase[ds]?|pos|point of sale')],
 ]
 

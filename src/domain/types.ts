@@ -108,6 +108,13 @@ export interface MerchantRule {
   spendType: string
 }
 
+/** Something in a bank message that shows one of the user's accounts */
+export interface AccountKey {
+  /** the last digits of the account or of a card on it, or merchantKey() of a wallet's name */
+  key: string
+  account: string
+}
+
 export interface IngestToken {
   id: string
   createdAt: string
