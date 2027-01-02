@@ -99,7 +99,7 @@ function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: st
     : [
         st === 'not_started' ? t(c.installments === 1 ? 'list.payOn' : 'list.starts', { date: next.slice(0, 4) === today.slice(0, 4) ? f.date(next) : f.fullDate(next) })
           : next === '9999' ? t('list.settled') : t('list.next', { date: f.date(next) }),
-        c.provider !== c.name && c.provider,
+        c.paidByOther && t('item.byOther'), c.provider !== c.name && c.provider,
       ].filter(Boolean).join(' · ')
   return (
     <button type="button" className="flex min-h-16 w-full items-center gap-3 px-5 py-3 text-start" onClick={onOpen}>

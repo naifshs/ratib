@@ -4,7 +4,7 @@ import type { Commitment } from './types'
 
 const make = (id: string, o: Partial<Commitment>): Commitment => ({
   id, name: id, category: 'bill', provider: '', spendType: 'other', frequency: 'monthly', amount: 1,
-  installments: null, firstDueDate: '2026-01-27', autoDebit: false, account: '', payGroup: '', notes: '',
+  installments: null, firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '',
   archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const items = [

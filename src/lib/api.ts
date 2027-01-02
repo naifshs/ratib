@@ -40,7 +40,7 @@ const MESSAGE = 'id, received_at, sender, redacted_text, kind, amount, currency,
 const EXPENSE = 'id, date, description, spend_type, amount, method, sms_id'
 /** Cycles of daily expenses kept on the device, besides the current one */
 export const PAST_CYCLES = 12
-const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, account, pay_group, notes, archived_at, created_at'
+const COMMITMENT = 'id, name, category, provider, spend_type, frequency, amount, installments, first_due_date, auto_debit, paid_by_other, account, pay_group, notes, archived_at, created_at'
 
 export async function loadAll(today: string, defaults: Settings) {
   const row = check(await db().from('settings').select(SETTINGS).maybeSingle())
@@ -79,7 +79,9 @@ const saveSettings = async (s: Settings) => void check(await db().from('settings
 
 const saveSalary = async (s: Salary) => void check(await db().from('salaries').upsert(toRow(s)))
 const deleteSalary = async (fromCycle: number) => void check(await db().from('salaries').delete().eq('from_cycle', fromCycle))
-const saveCommitments = async (c: Commitment[]) => void check(await db().from('commitments').upsert(c.map(toRow)))
+/** Copies made by an older version lack paidByOther, and a row without it would be refused next to one that has it. */
+const saveCommitments = async (c: Commitment[]) =>
+  void check(await db().from('commitments').upsert(c.map((x) => toRow({ ...x, paidByOther: x.paidByOther ?? false }))))
 const saveOptions = async (o: ListOption[]) => void check(await db().from('list_options').upsert(o))
 export const renameOption = async (kind: OptionKind, from: string, to: string, hideOld: boolean) =>
   void check(await db().rpc('rename_option', { p_kind: kind, p_old: from, p_new: to, p_hide_old: hideOld }))

@@ -23,7 +23,7 @@ export default function DueRow({ item, onOpen, inGroup, onPay }: { item: DueItem
           <span className={`block truncate text-sm ${overdue ? 'text-warn' : 'text-muted'}`}>
             {overdue && `${t('item.overdue')} · `}
             {f.date(item.dueDate)}
-            {autoPaid || (c.autoDebit && !paid) ? ` · ${t('item.auto')}` : c.provider && c.provider !== c.name ? ` · ${c.provider}` : ''}
+            {c.paidByOther ? ` · ${t('item.byOther')}` : autoPaid || (c.autoDebit && !paid) ? ` · ${t('item.auto')}` : c.provider && c.provider !== c.name ? ` · ${c.provider}` : ''}
           </span>
         </span>
         <Money value={item.amount} className={inGroup ? '' : 'font-semibold'} />

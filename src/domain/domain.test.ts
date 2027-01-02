@@ -14,7 +14,7 @@ const at = (date: string) => cycleIndex(date, PAYDAY)
 
 const make = (o: Partial<Commitment>): Commitment => ({
   id: 'x', name: 'x', category: 'loan', provider: '', spendType: 'loan', frequency: 'monthly', amount: 100,
-  installments: null, firstDueDate: '2026-01-27', autoDebit: false, account: '', payGroup: '', notes: '',
+  installments: null, firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '',
   archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const pay = (commitmentId: string, cycle: number, actualAmount: number): Payment =>
@@ -205,9 +205,24 @@ describe('money', () => {
     const tabby = make({ category: 'tabby', spendType: 'groceries', amount: 400, firstDueDate: '2026-11-30' })
     expect(run({ commitments: [tabby], expenses: [e('1', 900)] })).toBe(300)
   })
+  it('takes nothing out of the salary or a budget for what someone else pays, though it is still due', () => {
+    const c = make({ category: 'tamara', spendType: 'groceries', amount: 400, installments: 4, firstDueDate: '2026-11-30', paidByOther: true })
+    const budgets = [{ spendType: 'groceries', monthlyAmount: 1000 }]
+    const without = summarize(state({ budgets }), NOW, TODAY)
+    const payment = { id: 'p', commitmentId: c.id, cycleIndex: NOW, paidAt: TODAY, actualAmount: 400, smsId: null }
+    for (const payments of [[], [payment]]) {
+      const s = summarize(state({ budgets, commitments: [c], payments }), NOW, TODAY)
+      expect(s.due).toHaveLength(1)
+      expect(s).toMatchObject({ mine: [], committed: without.committed, cashAvailable: 1000, freeMoney: without.freeMoney, dailyAllowance: without.dailyAllowance })
+    }
+    // Nor when it is paid late, from a later cycle
+    const late = summarize(state({ commitments: [c], payments: [{ ...payment, paidAt: '2026-12-28' }] }), NOW + 1, '2026-12-28')
+    expect(late.late).toHaveLength(1)
+    expect(late.committed).toBe(0)
+  })
   it('flags a commitment that is also a budget, except Tabby/Tamara', () => {
     const budgets = [{ spendType: 'fuel', monthlyAmount: 400 }]
-    expect(overlapsBudget({ category: 'bill', spendType: 'fuel' }, budgets)).toBe(true)
-    expect(overlapsBudget({ category: 'tabby', spendType: 'fuel' }, budgets)).toBe(false)
+    expect(overlapsBudget({ category: 'bill', spendType: 'fuel', paidByOther: false }, budgets)).toBe(true)
+    expect(overlapsBudget({ category: 'tabby', spendType: 'fuel', paidByOther: false }, budgets)).toBe(false)
   })
 })

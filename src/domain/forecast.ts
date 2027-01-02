@@ -9,8 +9,8 @@ export const FORECAST_CYCLES = 60
 export function forecast(s: MoneyState, today: string, count = FORECAST_CYCLES) {
   const now = cycleIndex(today, s.settings.payday)
   return Array.from({ length: count }, (_, i) => {
-    const { netSalary, due, late, committed, cashAvailable, freeMoney, committedPct, range } = summarize(s, now + i, today)
-    return { cycle: now + i, start: range.start, netSalary, due: [...late, ...due], committed, cashAvailable, freeMoney, committedPct, tight: committedPct >= TIGHT }
+    const { netSalary, mine, committed, cashAvailable, freeMoney, committedPct, range } = summarize(s, now + i, today)
+    return { cycle: now + i, start: range.start, netSalary, due: mine, committed, cashAvailable, freeMoney, committedPct, tight: committedPct >= TIGHT }
   })
 }
 export type ForecastCycle = ReturnType<typeof forecast>[number]
@@ -28,7 +28,7 @@ export function upcomingChanges(commitments: Commitment[], today: string, payday
   const now = cycleIndex(today, payday)
   return commitments.flatMap((commitment): Change[] => {
     const { n, first, last, interval } = schedule(commitment, payday)
-    if (commitment.archivedAt || commitment.amount === 0 || n === 1) return []
+    if (commitment.archivedAt || commitment.paidByOther || commitment.amount === 0 || n === 1) return []
     return [
       { cycle: first, commitment, delta: commitment.amount },
       { cycle: last + interval, commitment, delta: -commitment.amount },

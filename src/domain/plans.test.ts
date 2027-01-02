@@ -8,7 +8,7 @@ const sms = (redactedText: string, o: Partial<SmsMessage> = {}): SmsMessage => (
 })
 const make = (id: string, o: Partial<Commitment>): Commitment => ({
   id, name: id, category: 'tabby', provider: '', spendType: 'other', frequency: 'one_time', amount: 100, installments: 1,
-  firstDueDate: '2026-12-27', autoDebit: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-10-01T09:00:00Z', ...o,
+  firstDueDate: '2026-12-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-10-01T09:00:00Z', ...o,
 })
 const none = { commitments: [], messages: [], rules: [] }
 

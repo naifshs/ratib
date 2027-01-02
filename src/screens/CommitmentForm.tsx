@@ -25,7 +25,7 @@ const SPEND_FOR: Record<string, string> = {
 
 const blank = (today: string): Commitment => ({
   id: crypto.randomUUID(), name: '', category: 'tabby', provider: '', spendType: 'other', frequency: 'monthly',
-  amount: 0, installments: null, firstDueDate: today, autoDebit: false, account: '', payGroup: '', notes: '', archivedAt: null,
+  amount: 0, installments: null, firstDueDate: today, autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null,
   createdAt: new Date().toISOString(),
 })
 
@@ -105,6 +105,8 @@ export default function CommitmentForm() {
   const name = c.name.trim() || (bnpl ? c.provider : '')
   // Tabby and Tamara purchases are paid together, under the group already in use for them.
   const bnplGroup = active.find((x) => x.category === c.category && x.payGroup)?.payGroup ?? t(`category.${bnpl ? c.category : 'tabby'}`)
+  // What someone else pays waits for their money, so it is not paid together with the rest.
+  const group = touched.payGroup ? c.payGroup : c.paidByOther ? '' : bnpl ? bnplGroup : c.payGroup
   const amountOk = each !== null && each > 0
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(firstDueDate)
 
@@ -115,7 +117,7 @@ export default function CommitmentForm() {
   const draft: Commitment | null = amountOk && countOk && dateOk ? {
     ...c, name, amount: each, installments: n, firstDueDate, notes: c.notes.trim(),
     frequency: bnpl ? (n === 1 ? 'one_time' : 'monthly') : c.frequency,
-    payGroup: bnpl && !touched.payGroup ? bnplGroup : c.payGroup,
+    payGroup: group,
   } : null
   const joins = groups.find((g) => g.value === c.payGroup)
 
@@ -182,7 +184,7 @@ export default function CommitmentForm() {
     <ChipPicker label={t('form.payGroup')} kind="payGroup" none={t('form.alone')} top={3}
       hint={joins && t('form.paidWith', { names: joins.members.map((m) => m.name).join(t('comma')) })}
       choices={groups.map((g) => ({ value: g.value, count: g.members.length, hint: g.members.map((m) => m.name).join(t('comma')) }))}
-      value={bnpl && !touched.payGroup ? bnplGroup : c.payGroup} onChange={pick('payGroup')} />
+      value={group} onChange={pick('payGroup')} />
   )
   const notes = (
     <Field label={t('form.notes')}>
@@ -287,6 +289,15 @@ export default function CommitmentForm() {
       {spendType}
       {bnpl ? purchaseName : payGroup}
 
+      <label className="card flex min-h-16 items-center justify-between gap-3 px-5 py-3">
+        <span>
+          <span className="block font-semibold">{t('form.byOther')}</span>
+          <span className="block text-sm text-muted">{t('form.byOtherHint')}</span>
+        </span>
+        <input type="checkbox" className="size-6 shrink-0 accent-main" checked={c.paidByOther ?? false}
+          onChange={(e) => { set({ paidByOther: e.target.checked }); setTouched({ ...touched, payGroup: false }) }} />
+      </label>
+
       <More label={t('form.more')}>
         {account}
         {bnpl && payGroup}
@@ -340,7 +351,7 @@ function Impact({ draft }: { draft: Commitment }) {
     <section aria-live="polite" className="rounded-3xl bg-note p-5 text-note-ink">
       <h2 className="text-note-soft">{t('impact.title', { month: f.monthOnly(cycleRange(cycle, payday).start) })}</h2>
       <p className={`mt-1 text-2xl font-bold ${after < 0 ? 'text-gold' : ''}`}><Money value={after} /></p>
-      <p className="mt-1 text-sm text-note-soft">{t('impact.before', { amount: f.money(before) })}</p>
+      <p className="mt-1 text-sm text-note-soft">{draft.paidByOther ? t('impact.byOther') : t('impact.before', { amount: f.money(before) })}</p>
       {draft.installments !== 1 && (
         <p className="mt-3 text-sm text-note-soft">
           {total === null ? t('impact.ongoing') : t('impact.total', { amount: f.money(total), date: last ? f.month(last) : '' })}

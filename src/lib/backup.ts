@@ -22,10 +22,10 @@ export function backupSheets(d: Backup, today: string, t: TFunction, option: Ret
   return [
     [t('tabs.commitments'), [
       [...head('form.name', 'form.category', 'form.provider', 'form.spendType', 'form.frequency', 'form.amount', 'form.installments', 'form.firstDueDate',
-        'form.autoDebit', 'form.account', 'form.payGroup', 'form.notes', 'backup.status', 'sheet.remaining'), id],
+        'form.autoDebit', 'form.byOther', 'form.account', 'form.payGroup', 'form.notes', 'backup.status', 'sheet.remaining'), id],
       ...[...d.commitments].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((c): Row => [
         c.name, option('category', c.category), c.provider, option('spendType', c.spendType), t(`frequency.${c.frequency}`), c.amount,
-        c.installments ?? t('form.ongoing'), day(c.firstDueDate), t(c.autoDebit ? 'backup.yes' : 'backup.no'), c.account, c.payGroup, c.notes,
+        c.installments ?? t('form.ongoing'), day(c.firstDueDate), t(c.autoDebit ? 'backup.yes' : 'backup.no'), t(c.paidByOther ? 'backup.yes' : 'backup.no'), c.account, c.payGroup, c.notes,
         t(c.archivedAt ? 'status.archived' : `status.${status(c, today, payday)}`), progress(c, d.payments, today, payday)?.remainingAmount ?? null, c.id,
       ]),
     ]],

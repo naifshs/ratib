@@ -37,14 +37,16 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const due = dueInCycle(s.commitments, s.payments, cycle, today, payday)
   // Late payments come straight out of free money: the budgets are for what is due in this cycle.
   const late = paidLate(s.commitments, s.payments, cycle, today, payday)
-  const committed = round2(sum(due, (d) => d.amount) + sum(late, (d) => d.amount))
+  /** what comes out of the salary: not what someone else pays */
+  const mine = [...late, ...due].filter((d) => !d.commitment.paidByOther)
+  const committed = round2(sum(mine, (d) => d.amount))
 
   const spent = s.expenses.filter((e) => cycleIndex(e.date, payday) === cycle)
   const spentOn = (type: string) => round2(sum(spent.filter((e) => e.spendType === type), (e) => e.amount))
   // A budget of 0 sets nothing aside, so spending there still comes out of free money.
   const budgets = s.budgets.filter((b) => b.monthlyAmount > 0).map((b): BudgetLine => {
     // Tabby/Tamara installments come out of the budget of the same spend type.
-    const bnpl = round2(sum(due.filter((d) => isBnpl(d.commitment) && d.commitment.spendType === b.spendType), (d) => d.amount))
+    const bnpl = round2(sum(due.filter((d) => mine.includes(d) && isBnpl(d.commitment) && d.commitment.spendType === b.spendType), (d) => d.amount))
     const used = spentOn(b.spendType)
     return {
       spendType: b.spendType, amount: b.monthlyAmount, bnpl, spent: used,
@@ -61,7 +63,7 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const range = cycleRange(cycle, payday)
   const daysLeft = Math.max(1, daysBetween(today, salaryDate(cycle + 1, payday)))
   return {
-    netSalary, due, late, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
+    netSalary, due, late, mine, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
     budgets, others, spent: round2(sum(spent, (e) => e.amount)),
     dailyAllowance: round2((freeMoney - unbudgetedSpending) / daysLeft),
     committedPct: netSalary > 0 ? committed / netSalary : 0,
@@ -72,10 +74,10 @@ export type Summary = ReturnType<typeof summarize>
 /** What savings commitments and the money left over cover of the savings target. An indicator only: nothing is deducted. */
 export function savings(s: Summary, targetPct: number) {
   const target = round2((s.netSalary * targetPct) / 100)
-  const kept = sum(s.due.filter((d) => d.commitment.category === 'savings'), (d) => d.amount) + s.freeMoney - s.unbudgetedSpending
+  const kept = sum(s.due.filter((d) => d.commitment.category === 'savings' && !d.commitment.paidByOther), (d) => d.amount) + s.freeMoney - s.unbudgetedSpending
   return { target, short: round2(Math.max(0, target - kept)) }
 }
 
 /** The same money counted twice: a normal commitment whose spend type also has a budget. */
-export const overlapsBudget = (c: Pick<Commitment, 'category' | 'spendType'>, budgets: Budget[]) =>
-  !isBnpl(c) && budgets.some((b) => b.spendType === c.spendType && b.monthlyAmount > 0)
+export const overlapsBudget = (c: Pick<Commitment, 'category' | 'spendType' | 'paidByOther'>, budgets: Budget[]) =>
+  !isBnpl(c) && !c.paidByOther && budgets.some((b) => b.spendType === c.spendType && b.monthlyAmount > 0)

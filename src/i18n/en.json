@@ -48,6 +48,7 @@
     "savingsShort": "{{amount}} short of your {{target}} savings target"
   },
   "item": {
+    "byOther": "Someone else pays",
     "overdue": "Overdue",
     "auto": "Auto-debit",
     "pay": "Mark {{name}} as paid",
@@ -99,6 +100,8 @@
     "remaining": "Remaining"
   },
   "form": {
+    "byOther": "Someone else pays",
+    "byOtherHint": "Ratib reminds you when it is due, and takes nothing out of what you have left.",
     "countUnknown": "The message does not say how many payments. Choose it here.",
     "purchaseDay": "Purchase day",
     "add": "Add",
@@ -145,6 +148,7 @@
     "addDo": "Add"
   },
   "impact": {
+    "byOther": "No change, because someone else pays.",
     "title": "Left for you in the {{month}} cycle after this",
     "before": "{{amount}} before",
     "total": "{{amount}} in total · last payment {{date}}",

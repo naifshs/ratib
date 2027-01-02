@@ -9,7 +9,7 @@ const TODAY = '2026-11-28'
 const NOW = cycleIndex(TODAY, 27)
 const make = (id: string, o: Partial<Commitment>): Commitment => ({
   id, name: id, category: 'bill', provider: '', spendType: 'telecom', frequency: 'monthly', amount: 100, installments: null,
-  firstDueDate: '2026-01-27', autoDebit: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
+  firstDueDate: '2026-01-27', autoDebit: false, paidByOther: false, account: '', payGroup: '', notes: '', archivedAt: null, createdAt: '2026-11-28T09:00:00', ...o,
 })
 const sms = (o: Partial<SmsMessage>): SmsMessage => ({
   id: 'm', receivedAt: '2026-11-28T09:00:00Z', sender: '', redactedText: 'x', kind: 'purchase', amount: 45, currency: 'SAR',

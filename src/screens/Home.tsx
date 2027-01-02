@@ -141,7 +141,9 @@ export default function Home() {
           <Heading>{t('home.missed')}</Heading>
           <ul className="card py-1">
             {missed.map((d) => (
-              <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} onPay={() => setLate(d)} />
+              <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} 
+                // When it was paid only matters for the salary it came out of.
+                onPay={d.commitment.paidByOther ? undefined : () => setLate(d)} />
             ))}
           </ul>
           <p className="mt-2 px-1 text-sm text-muted">{t('home.missedHint')}</p>
@@ -176,7 +178,7 @@ export default function Home() {
       {s.netSalary > 0 && (
         <>
           <Heading end={<Link to="/salary" className="-my-3 inline-flex min-h-11 items-center font-semibold text-main"><Money value={s.netSalary} /></Link>}>{t('home.split')}</Heading>
-          <SalarySplit due={[...s.late, ...s.due]} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
+          <SalarySplit due={s.mine} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
             savings={savings(s, savingsTargetPct)} />
         </>
       )}

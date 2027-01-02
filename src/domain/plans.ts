@@ -143,7 +143,7 @@ export function planCommitment(m: SmsMessage, p: Plan, s: Known, payday: number,
     frequency: once ? 'one_time' : 'monthly', amount: p.each ?? p.total ?? 0, installments: p.count,
     // Several payments start on the day of purchase; a single one waits for the salary.
     firstDueDate: !once ? bought : p.due ? payDay(p.due, bought, payday) : nextSalary(bought, payday).payOn,
-    autoDebit: false, account: usual.account ?? mostCommon(mine.map((c) => c.account)) ?? '',
+    autoDebit: false, paidByOther: false, account: usual.account ?? mostCommon(mine.map((c) => c.account)) ?? '',
     payGroup: mostCommon(mine.map((c) => c.payGroup)) ?? groupName, notes: '', archivedAt: null, createdAt: m.receivedAt,
   }
 }

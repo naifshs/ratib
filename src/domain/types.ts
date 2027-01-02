@@ -51,6 +51,8 @@ export interface Commitment {
   /** yyyy-MM-dd, the date the first installment is actually paid */
   firstDueDate: string
   autoDebit: boolean
+  /** The user pays it with money someone else sends: it is due, but takes nothing out of the salary. */
+  paidByOther: boolean
   account: string
   /** commitments sharing a payGroup are paid together; '' = on its own */
   payGroup: string

@@ -77,6 +77,7 @@ function Details({ c, onClose }: { c: Commitment; onClose: () => void }) {
               <div key={k} className="flex justify-between gap-4"><dt className="text-muted">{k}</dt><dd className="min-w-0 text-end break-words">{v}</dd></div>
             ))}
           </dl>
+          {c.paidByOther && <p className="rounded-2xl bg-sunk p-4 text-sm">{t('item.byOther')}. {t('form.byOtherHint')}</p>}
           {c.notes && <p className="rounded-2xl bg-sunk p-4 text-sm whitespace-pre-wrap">{c.notes}</p>}
 
           {item && (
