@@ -27,9 +27,25 @@ const sameName = (a: string, b: string) => {
 }
 const BNPL_NAMES: Record<string, string[]> = { tabby: ['tabby', 'تابي'], tamara: ['tamara', 'تمارا'] }
 
+/** What a bank calls a biller, and what people call it. The last one is how a bank misspells سلام. */
+const BILLERS = [['الاتصالات السعودية', 'stc'], ['السعودية للكهرباء', 'sec', 'الكهرباء'], ['سالم', 'سلام', 'salam']]
+
 /** A Tabby purchase is paid to Tabby, not to the shop it came from. */
-const isParty = (c: Commitment, merchant: string) =>
-  (isBnpl(c) ? BNPL_NAMES[c.category]! : [c.provider, c.name]).some((n) => n !== '' && sameName(merchant, n))
+function isParty(c: Commitment, m: SmsMessage) {
+  if (!m.merchant) return false
+  const names = isBnpl(c) ? BNPL_NAMES[c.category]! : [c.provider, c.name].filter(Boolean)
+  const known = (name: string, list: string[]) => list.some((n) => sameName(name, n))
+  return known(m.merchant, names)
+    || (m.kind === 'bill_payment' && BILLERS.some((b) => known(m.merchant!, b) && names.some((n) => known(n, b))))
+}
+
+/** The items that add up to the amount, taken in order of their due dates: one payment covers what has come due, not always the whole cycle. */
+function addingUp(items: DueItem[], amount: number): DueItem[] | null {
+  const sorted = [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  const end = sorted.findIndex((d, i) => d.dueDate !== sorted[i + 1]?.dueDate
+    && round2(sorted.slice(0, i + 1).reduce((x, y) => x + y.amount, 0)) === amount)
+  return end > 0 ? sorted.slice(0, end + 1) : null
+}
 
 const itemKey = (d: DueItem) => `${d.commitment.id}:${d.cycle}`
 
@@ -61,7 +77,7 @@ const CAN_PAY: SmsKind[] = ['purchase', 'bill_payment', 'transfer_out']
 export function matchMessage(m: SmsMessage, s: MoneyState, today: string): Match[] {
   if (!CAN_PAY.includes(m.kind)) return []
   const amount = riyals(m)
-  const party = (c: Commitment) => m.merchant !== null && isParty(c, m.merchant)
+  const party = (c: Commitment) => isParty(c, m)
   const score = (names: boolean, total: number) => (names ? 2 : 0) + (amount !== null && round2(total) === amount && amount > 0 ? 3 : 0)
   const items = payableItems(m, s, today)
 
@@ -75,13 +91,19 @@ export function matchMessage(m: SmsMessage, s: MoneyState, today: string): Match
 
   const groups = new Map<string, DueItem[]>()
   for (const d of items) {
-    if (d.payment || !d.commitment.payGroup) continue
+    if (d.payment?.smsId || !d.commitment.payGroup) continue
     const key = `${d.commitment.payGroup}:${d.cycle}`
     groups.set(key, [...(groups.get(key) ?? []), d])
   }
   const grouped = [...groups.values()].flatMap((g): Match[] => {
-    const points = score(g.some((d) => party(d.commitment)), g.reduce((x, d) => x + d.amount, 0))
-    return g.length > 1 && points >= 3 ? [{ items: g, name: g[0]!.commitment.payGroup, recorded: false, score: points }] : []
+    if (!amount) return []
+    const named = g.some((d) => party(d.commitment))
+    const name = g[0]!.commitment.payGroup
+    const unpaid = addingUp(g.filter((d) => !d.payment), amount)
+    if (unpaid) return [{ items: unpaid, name, recorded: false, score: named ? 5 : 3 }]
+    // All marked by hand earlier
+    const byHand = named || m.kind !== 'purchase' ? addingUp(g.filter((d) => d.payment), amount) : null
+    return byHand ? [{ items: byHand, name, recorded: true, score: named ? 5 : 3 }] : []
   })
   return [...single, ...grouped].sort((a, b) => b.score - a.score || Number(a.recorded) - Number(b.recorded))
 }

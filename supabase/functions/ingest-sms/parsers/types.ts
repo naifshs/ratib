@@ -8,6 +8,8 @@ export interface Parsed {
   merchant: string | null
   /** yyyy-MM-dd, or null when the message has no date or the date can be read in two ways */
   occurredOn: string | null
+  /** the bank, when only its messages look like this. Used if the iPhone does not say who sent it. */
+  sender?: string
 }
 
 export interface Parser {

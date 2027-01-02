@@ -56,6 +56,29 @@ describe('parsing', () => {
   ])('%s', (text, kind, amount, merchant) => {
     expect(read(text)).toMatchObject({ kind, amount, merchant })
   })
+  it.each([
+    ['شراء PoS\nعبر:3141;مدى-ابل باي\nبـSAR 41\nلـCORNER CAFE\n\u061C28/11/26 13:55', { kind: 'purchase', amount: 41, currency: 'SAR', merchant: 'CORNER CAFE', occurredOn: '2026-11-28' }],
+    ['سداد فاتورة\nمن:2718\nمبلغ:SAR 260\nمفوتر:099\nالخدمة:شركة الماء \nالفاتورة:**1618 \n28/11/26 13:02', { kind: 'bill_payment', amount: 260, merchant: 'شركة الماء' }],
+    ['حوالة واردة بين حساباتك\nب:SR 45\nل:2718\nمن:1414\n28/11/26 13:01', { kind: 'transfer_in', amount: 45, merchant: null }],
+    ['شراء إنترنت\nفيزا45.50 SAR\nرصيد900.10\nلدىCORNER CAFE\n2026-11-28 13:55', { kind: 'purchase', amount: 45.5, merchant: 'CORNER CAFE', sender: 'barq' }],
+    ['حوالة صادرة محلية\nمبلغ310.00SAR\nرسوم0.00SAR\nلحساب2718\n2026-11-28 13:55', { kind: 'transfer_out', amount: 310, merchant: null, sender: 'barq' }],
+    ['حوالة صادرة محلية ب820.25 SAR\nل*2718 محمد ع.\n28/11/26 13:32', { kind: 'transfer_out', amount: 820.25, merchant: 'محمد ع.' }],
+    ['خصم قسط تمويل\nمن 111*222\nالقسط 1,910 SAR\nالمبلغ المتبقي 40000 SAR\nلـ تمويل شخصي\nفي 28/11/26 04:20', { kind: 'bill_payment', amount: 1910, merchant: 'تمويل شخصي' }],
+    ['رصيد غير كافي-شراء عبر الإنترنت\nمن:3141;فيزا-Apple Pay\nب:72.10SR \nفي:BOOK SHOP\n28/11/26 12:12', { kind: 'declined', amount: 72.1, merchant: 'BOOK SHOP' }],
+    ['ايداع رواتب\nمبلغ SAR 9000\nحساب9876*\nفي 28/11/26 01:50', { kind: 'transfer_in', amount: 9000 }],
+  ])('reads each bank: %s', (text, want) => {
+    expect(read(text)).toMatchObject(want)
+  })
+  it('corrects a purchase that the bank dates to the next day', () => {
+    const on = (time: string, arrived: string) =>
+      parse(redact(normalize(`شراء PoS\nعبر:3141;مدى-ابل باي\nبـSAR 41\nلـSHOP\n${time}`)), '', new Date(arrived)).occurredOn
+    // 21:59 in Riyadh is 18:59 UTC
+    expect(on('27/11/26 21:59', '2026-11-26T18:58:00Z')).toBe('2026-11-26')
+    expect(on('27/11/26 21:59', '2026-11-27T06:00:00Z')).toBe('2026-11-26')
+    expect(on('01/12/26 21:59', '2026-11-30T18:58:00Z')).toBe('2026-11-30')
+    // The bank's clock is a minute ahead
+    expect(on('26/11/26 12:53', '2026-11-26T09:52:00Z')).toBe('2026-11-26')
+  })
   it('keeps the foreign amount of a purchase abroad', () => {
     expect(read('شراء إنترنت\nمبلغ: 10 USD\nالقيمة بالريال 37.50 SAR\nلدى: APP STORE')).toMatchObject({ amount: 10, currency: 'USD', merchant: 'APP STORE' })
   })
@@ -106,6 +129,12 @@ describe('request', () => {
     expect(r.store.mock.calls[0]![0]).toBe(await sha256(TOKEN))
     expect(r.saved).toMatchObject({ redacted_text: 'شراء بمبلغ 30 ريال لدى مقهى\nبطاقة **9010', sender: 'TestBank', kind: 'purchase', amount: 30, received_at: NOW.toISOString() })
     expect(JSON.stringify(r.saved)).not.toContain('400012345678')
+  })
+  it('names the wallet when the iPhone does not say who sent the message', async () => {
+    const text = 'شراء إنترنت\nفيزا45.50 SAR\nرصيد900.10\nلدىSHOP\n2026-11-28 13:55'
+    expect((await send({ text })).saved!.sender).toBe('barq')
+    expect((await send({ text, sender: 'Wallet' })).saved!.sender).toBe('Wallet')
+    expect((await send({ text: 'شراء 5 ريال' })).saved!.sender).toBe('')
   })
   it('stores an unknown format without an amount', async () => {
     expect((await send({ text: 'رسالة بصيغة جديدة 75 ريال' })).saved).toMatchObject({ kind: 'unknown', amount: null })

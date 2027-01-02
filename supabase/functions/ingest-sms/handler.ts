@@ -102,7 +102,7 @@ export async function handle(req: Request, { store, now }: Deps): Promise<Respon
     const from = redact(normalize(sender))
     const parsed = parse(safe, from, receivedAt)
     return reply(await store(tokenHash, {
-      received_at: receivedAt.toISOString(), sender: from, redacted_text: safe,
+      received_at: receivedAt.toISOString(), sender: from || (parsed.sender ?? ''), redacted_text: safe,
       kind: parsed.kind, amount: parsed.amount, currency: parsed.currency, merchant: parsed.merchant,
       occurred_on: parsed.occurredOn, content_hash: await sha256(fold(safe)),
     }))

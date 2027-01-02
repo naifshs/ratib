@@ -61,7 +61,9 @@ export function useMessages() {
 
   function read(m: SmsMessage): Reading {
     const known = ownTransfer(m, accountKeys)
-    const half = known ? null : otherHalf(m, messages, accountKeys)
+    const other = otherHalf(m, messages, accountKeys)
+    // Both messages of one known transfer are settled together
+    const half = other && (!known || (other.status === 'pending' && ownTransfer(other, accountKeys))) ? other : null
     if (known || half) {
       const list = half?.status === 'pending' ? [m, half] : [m]
       const way = m.kind === 'transfer_in' ? 'sms.askOwnFrom' : 'sms.askOwn'

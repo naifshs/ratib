@@ -39,7 +39,8 @@ const currencyCode = (s: string) => CURRENCIES.find(([, re]) => new RegExp(`^(?:
 
 const NUMBER = '(?<![\\d.,*])(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,3})?(?![\\d*]|[.,]\\d)'
 const MONEY = new RegExp(
-  `(?<![\\p{L}])(?<c1>${ANY_CURRENCY}) ?:? ?(?<n1>${NUMBER})|(?<n2>${NUMBER}) ?(?<c2>${ANY_CURRENCY})(?!\\p{L})`, 'gu')
+  // The currency may be stuck to "ب", as in بSAR 54
+  `(?:(?<!\\p{L})|(?<=(?<!\\p{L})ب))(?<c1>${ANY_CURRENCY}) ?:? ?(?<n1>${NUMBER})|(?<n2>${NUMBER}) ?(?<c2>${ANY_CURRENCY})(?!\\p{L})`, 'gu')
 const LABELLED = new RegExp(`(?:مبلغ|amount|قيمه)(?: العمليه)? ?[:=]? ?(?<n>${NUMBER})`, 'gu')
 /** Amounts that are not the amount of the transaction */
 const OTHER_AMOUNT = /(?<!\p{L})(?:و?(?:ال)?(?:رصيد|متاح|متبقي|باقي|رسوم|رسم|ضريبه|عموله|حد|سقف)|رصيدك|balance|available|avail|bal|remaining|limit|fees?|vat|charges?)(?!\p{L})[^\n\d]{0,25}$/u
@@ -92,6 +93,19 @@ export function findAfter(text: string, labels: string): string | null {
     const length = end < 0 ? rest.length : end
     const value = text.slice(from, from + length).replace(/^[-:*.\s]+|[-:*\s]+$/g, '').slice(0, 100)
     if (/\p{L}/u.test(value) && !OWN.test(fold(value))) return value
+  }
+  return null
+}
+
+/** An account or card: its digits, then a mask, a separator or nothing */
+const OWN_NUMBER = /^[*•]*\d{3,6}(?:[*xX•;]|$)/
+
+/** The name on a line that starts with this label, even when the label is stuck to it: منCORNER CAFE */
+export function findStuck(text: string, label: string): string | null {
+  for (const line of text.split('\n')) {
+    if (!fold(line).startsWith(label)) continue
+    const value = line.slice(label.length).replace(/^[ :]+/, '').trim()
+    if (/\p{L}/u.test(value) && !OWN_NUMBER.test(value)) return value.slice(0, 100)
   }
   return null
 }

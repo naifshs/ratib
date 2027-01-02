@@ -22,10 +22,12 @@ export function toKey(text: string): string | null {
 const NUMBERS = new RegExp([
   '(?:[*•]+|(?<![a-z\\d])x{2,}) ?(?<a>\\d{3,4})(?![\\d*•])',
   '(?<![\\d.,/:*•-])(?<b>\\d{3,4})(?:[*•]+|x{2,})(?!\\d)',
-  '(?:^|\\n)(?:من|الي) ?(?<c>\\d{4})(?=;|\\n|$)',
+  '(?:^|\\n)(?:من|الي|ل|عبر) ?:? ?(?<c>\\d{4}) ?(?=;|\\n|$)',
   '(?:حساب|بطاق|مدي|فيزا|ماستر|account|acct|card|visa|mada)[^\\d\\n]{0,15}(?<d>\\d{4})(?![\\d.,/:-]| ?(?:sar|sr|ر\\.?س|ريال))',
 ].join('|'), 'g')
-const TO = /(?<!\p{L})(?:الي|لحساب\p{L}{0,3}|المستفيد|المحول اليه|beneficiary|to)(?!\p{L})/gu
+/** Numbers that look like an account but are not: a contract, and an account shown as its first and last 3 digits */
+const NOT_ACCOUNT = /(?<!\p{L})(?:ال)?(?:عقد|طلب|مرجع\p{L}*|order|contract|ref\p{L}*)[^\d\n]{0,6}\d+|(?<!\d)\d{3}\*\d{3}(?!\d)/gu
+const TO = /(?<!\p{L})(?:الي|ل|لحساب\p{L}{0,3}|المستفيد|المحول اليه|beneficiary|to)(?!\p{L})/gu
 const FROM = /(?<!\p{L})(?:من|المرسل|المحول منه|from|sender)(?!\p{L})/gu
 const lastAt = (s: string, re: RegExp) => Math.max(-1, ...[...s.matchAll(re)].map((m) => m.index))
 
@@ -34,7 +36,7 @@ const ONE_SIDED: SmsKind[] = ['purchase', 'refund', 'declined']
 /** The numbers of the account the message is about, and of the one on the other side of a transfer. */
 export function numbersIn(m: Pick<SmsMessage, 'kind' | 'redactedText'>): { own: string[]; other: string[] } {
   const own = new Set<string>(), other = new Set<string>()
-  const text = fold(m.redactedText)
+  const text = fold(m.redactedText).replace(NOT_ACCOUNT, ' ')
   for (const x of text.matchAll(NUMBERS)) {
     const { a, b, c, d } = x.groups!
     const n = (a ?? b ?? c ?? d)!
@@ -52,9 +54,11 @@ export function numbersIn(m: Pick<SmsMessage, 'kind' | 'redactedText'>): { own: 
 }
 
 const accountFor = (numbers: string[], keys: AccountKey[]) => keys.find((k) => numbers.includes(k.key))?.account ?? null
+const accountNamed = (name: string, keys: AccountKey[]) =>
+  (name ? keys.find((k) => !isNumber(k.key) && ` ${merchantKey(name)} `.includes(` ${k.key} `))?.account : null) ?? null
 
-/** The user's account or card that the message is about, if it is known */
-export const accountOf = (m: SmsMessage, keys: AccountKey[]) => accountFor(numbersIn(m).own, keys)
+/** The user's account or card that the message is about, if it is known. A wallet may only be named as the sender. */
+export const accountOf = (m: SmsMessage, keys: AccountKey[]) => accountFor(numbersIn(m).own, keys) ?? accountNamed(m.sender, keys)
 
 const CAN_MOVE: SmsKind[] = ['purchase', 'bill_payment', 'transfer_out', 'transfer_in']
 const SAYS_OWN = /بين حسابات|(?<![a-z])(?:between your|your own) accounts?/
@@ -65,10 +69,9 @@ const SAYS_OWN = /بين حسابات|(?<![a-z])(?:between your|your own) accoun
  */
 export function ownTransfer(m: SmsMessage, keys: AccountKey[]): { account: string } | null {
   if (!CAN_MOVE.includes(m.kind)) return null
-  const name = m.merchant ? ` ${merchantKey(m.merchant)} ` : ''
-  const account = accountFor(numbersIn(m).other, keys) ?? keys.find((k) => !isNumber(k.key) && name.includes(` ${k.key} `))?.account
+  const account = accountFor(numbersIn(m).other, keys) ?? accountNamed(m.merchant ?? '', keys)
   // A wallet's own messages carry its name as well
-  if (account) return account === accountOf(m, keys) ? null : { account }
+  if (account && account !== accountOf(m, keys)) return { account }
   return m.kind.startsWith('transfer') && SAYS_OWN.test(fold(m.redactedText)) ? { account: '' } : null
 }
 

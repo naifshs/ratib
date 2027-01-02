@@ -29,6 +29,14 @@ describe('numbers in a message', () => {
     ['transfer_out', 'Top up by transfer, total 700 SAR, card **9876', ['9876'], []],
     ['bill_payment', 'سداد فاتورة\nرقم الحساب: **7777\nمبلغ 290 ريال\nمن: **9876', ['9876'], []],
     ['unknown', 'رسالة **1234', [], []],
+    ['purchase', 'شراء PoS\nعبر:3141;مدى-ابل باي\nبSAR 41\nلCAFE 2020\n28/11/26 13:55', ['3141'], []],
+    ['transfer_out', 'حوالة صادرة بين حساباتك\nب:SR 45\nمن:1414\nل:2718\n28/11/26 13:01', ['1414'], ['2718']],
+    ['transfer_in', 'حوالة واردة بين حساباتك\nب:SR 45\nل:2718\nمن:1414\n28/11/26 13:01', ['2718'], ['1414']],
+    ['transfer_out', 'حوالة صادرة محلية ب820.25 SAR\nل*2718 محمد ع.\n28/11/26 13:32', [], ['2718']],
+    ['transfer_out', 'حوالة صادرة محلية\nمبلغ310.00SAR\nرسوم0.00SAR\nلحساب2718\n2026-11-28 13:55', [], ['2718']],
+    ['bill_payment', 'سداد فاتورة\nمن:2718\nمبلغ:SAR 260\nمفوتر:099\nالفاتورة:**1618', ['2718'], []],
+    ['bill_payment', 'خصم قسط تمويل\nمن 111*222\nالقسط 1910 SAR', [], []],
+    ['purchase', 'تم تأكيد عملية الشراء لدى متجر. رقم العقد: **7777. التاريخ: 2026-11-28', [], []],
   ] as [SmsKind, string, string[], string[]][])('%s: %s', (kind, text, own, other) => {
     expect(numbersIn({ kind, redactedText: text })).toEqual({ own, other })
   })
@@ -60,7 +68,15 @@ describe('transfers between own accounts', () => {
   it('leaves messages of the wallet itself alone', () => {
     expect(ownTransfer(msg('purchase', 'barq purchase, card **3333', { merchant: 'barq' }), [...KEYS, { key: '3333', account: 'Wallet' }])).toBeNull()
   })
+  it('knows a wallet by the sender, as its messages state no number', () => {
+    const buy = msg('purchase', 'شراء إنترنت', { merchant: 'SHOP', sender: 'barq app' })
+    expect(accountOf(buy, KEYS)).toBe('Wallet')
+    expect(ownTransfer(buy, KEYS)).toBeNull()
+    expect(ownTransfer(msg('transfer_out', 'حوالة صادرة\nلحساب5555', { sender: 'barq' }), KEYS)).toEqual({ account: 'Bills' })
+  })
   it('believes the bank when it says so', () => {
+    // Both numbers under one name in the app
+    expect(ownTransfer(msg('transfer_out', 'حوالة صادرة بين حساباتك\nمن:9876\nل:1234'), KEYS)).toEqual({ account: '' })
     expect(ownTransfer(msg('transfer_out', 'تحويل بين حساباتك\nمبلغ: 700 ريال'), [])).toEqual({ account: '' })
   })
   it('learns the number first, then the name', () => {

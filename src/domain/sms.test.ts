@@ -71,6 +71,27 @@ describe('matching a message to a due commitment', () => {
     expect(names(sms({ merchant: 'TABBY', amount: 157 }), state(all))[0]).toBe('تابي:5')
     expect(names(sms({ merchant: 'Tabby FZ', amount: 62 }), state(all))[0]).toBe('غداء:5')
   })
+  it('matches what has come due of a group, paid in one go', () => {
+    const later = make('سماعة', { category: 'tabby', amount: 210, payGroup: 'تابي', firstDueDate: '2026-12-15', installments: 3 })
+    const group = state([...all, later])
+    const best = bestMatch(matchMessage(sms({ merchant: 'Tabby', amount: 157 }), group, TODAY))
+    expect(best).toMatchObject({ name: 'تابي', score: 5, recorded: false })
+    expect(best!.items.map((d) => d.commitment.id).sort()).toEqual(['عشاء', 'غداء'].sort())
+    expect(names(sms({ merchant: 'Tabby', amount: 367 }), group)[0]).toBe('تابي:5')
+    // 95 + 210 would leave out the earlier 62
+    expect(names(sms({ merchant: 'Tabby', amount: 305 }), group).some((n) => n.startsWith('تابي'))).toBe(false)
+  })
+  it('does not count a group twice when its items were marked by hand', () => {
+    const byHand = state(all, { payments: [{ ...paid('عشاء'), actualAmount: 95 }, { ...paid('غداء'), actualAmount: 62 }] })
+    expect(names(sms({ merchant: 'Tabby', amount: 157 }), byHand)).toEqual(['تابي (recorded):5'])
+    expect(names(sms({ merchant: 'مقهى', amount: 157 }), byHand)).toEqual([])
+  })
+  it('knows a biller by the name the bank gives it', () => {
+    const bills = state([make('كهرباء البيت', { provider: 'SEC', amount: 130 }), make('النت', { provider: 'سلام', amount: 240 })])
+    expect(names(sms({ kind: 'bill_payment', merchant: 'الشركة السعودية للكهرباء', amount: 155 }), bills)).toEqual(['كهرباء البيت:2'])
+    expect(names(sms({ kind: 'bill_payment', merchant: 'سالم', amount: 240 }), bills)).toEqual(['النت:5'])
+    expect(names(sms({ merchant: 'سالم', amount: 15 }), bills)).toEqual([])
+  })
   it('does not choose between equal matches', () => {
     const twins = [make('أ', { amount: 45 }), make('ب', { amount: 45 })]
     const matches = matchMessage(sms({}), state(twins), TODAY)
