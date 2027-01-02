@@ -18,6 +18,8 @@ import { parseAmount } from '../lib/number'
 import { useStore } from '../store'
 
 type When = 'today' | 'salary' | 'date'
+/** Purchases paid in installments. They end, so they are entered by price and number of payments. */
+const TEMPORARY = ['tabby', 'tamara', 'installment_purchase']
 const COUNTS = ['1', '3', '4', '6', '12']
 const SPEND_FOR: Record<string, string> = {
   loan: 'loan', housing: 'housing', family: 'family', savings: 'savings', bill: 'telecom', subscription: 'subscriptions',
@@ -52,6 +54,7 @@ export default function CommitmentForm() {
     return sms && start.name === start.provider ? { ...start, name: '' } : start
   })
   const bnpl = isBnpl(c)
+  const temporary = TEMPORARY.includes(c.category)
   const [amount, setAmount] = useState(existing ? String(existing.amount) : String(plan?.each ?? plan?.total ?? ''))
   /** what the typed amount is: the whole purchase, or one payment */
   const [whole, setWhole] = useState(!existing && !plan?.each)
@@ -83,6 +86,11 @@ export default function CommitmentForm() {
   function setCategory(category: string) {
     set({ category, ...(touched.spendType || !SPEND_FOR[category] ? {} : { spendType: SPEND_FOR[category] }) })
   }
+  /** The type filled in for a bill says nothing about a purchase. */
+  function switchTo(category: string) {
+    if (!touched.spendType) set({ spendType: 'other' })
+    setCategory(category)
+  }
   /** A known provider fills in what its other commitments usually have. */
   function setProvider(provider: string) {
     const usual = usualFor(provider, bnpl, others)
@@ -94,15 +102,15 @@ export default function CommitmentForm() {
     })
   }
 
-  const once = !bnpl && c.frequency === 'one_time'
+  const once = !temporary && c.frequency === 'one_time'
   const typed = parseAmount(amount)
-  const n = once ? 1 : !bnpl && ongoing ? null : parseAmount(count)
-  const countOk = n === null ? !bnpl && ongoing : Number.isInteger(n) && n >= 1 && n <= 1200
-  const each = typed !== null && bnpl && whole && n && countOk ? round2(typed / n) : typed
+  const n = once ? 1 : !temporary && ongoing ? null : parseAmount(count)
+  const countOk = n === null ? !temporary && ongoing : Number.isInteger(n) && n >= 1 && n <= 1200
+  const each = typed !== null && temporary && whole && n && countOk ? round2(typed / n) : typed
   // One payment waits for the salary; several usually start on the day of purchase.
-  const date: When = when ?? (bnpl && n !== 1 ? 'today' : 'salary')
+  const date: When = when ?? (temporary && n !== 1 ? 'today' : 'salary')
   const firstDueDate = date === 'today' ? bought : date === 'salary' ? salary.payOn : c.firstDueDate
-  const name = c.name.trim() || (bnpl ? c.provider : '')
+  const name = c.name.trim() || (temporary ? c.provider : '')
   // Tabby and Tamara purchases are paid together, under the group already in use for them.
   const bnplGroup = active.find((x) => x.category === c.category && x.payGroup)?.payGroup ?? t(`category.${bnpl ? c.category : 'tabby'}`)
   // What someone else pays waits for their money, so it is not paid together with the rest.
@@ -111,12 +119,12 @@ export default function CommitmentForm() {
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(firstDueDate)
 
   const missing = [
-    !name && t(bnpl ? 'form.provider' : 'form.name'), !amountOk && t('form.amount'),
+    !name && t(temporary ? 'form.provider' : 'form.name'), !amountOk && t('form.amount'),
     !countOk && t('form.installments'), !dateOk && t('form.firstDueDate'),
   ].filter(Boolean)
   const draft: Commitment | null = amountOk && countOk && dateOk ? {
     ...c, name, amount: each, installments: n, firstDueDate, notes: c.notes.trim(),
-    frequency: bnpl ? (n === 1 ? 'one_time' : 'monthly') : c.frequency,
+    frequency: temporary ? (n === 1 ? 'one_time' : 'monthly') : c.frequency,
     payGroup: group,
   } : null
   const joins = groups.find((g) => g.value === c.payGroup)
@@ -137,14 +145,10 @@ export default function CommitmentForm() {
   const heading = (
     <>
       <h1 className="mb-4 px-1 text-2xl font-bold">{t(existing ? 'form.edit' : 'form.add')}</h1>
-      <Segments label={t('form.kind')} value={expense ? 'expense' : bnpl ? c.category : 'fixed'}
-        options={[['tabby', t('category.tabby')], ['tamara', t('category.tamara')], ['fixed', t('form.fixed')],
-          ...(existing || sms ? [] : [['expense', t('spending.short')] as [string, string]])]}
-        onChange={(v) => {
-          setExpense(v === 'expense')
-          if (v === 'tabby' || v === 'tamara') setCategory(v)
-          else if (v === 'fixed' && bnpl) setCategory('bill')
-        }} />
+      {!existing && !sms && (
+        <Segments label={t('form.kind')} value={expense ? 'expense' : 'commitment'} onChange={(v) => setExpense(v === 'expense')}
+          options={[['commitment', t('form.commitment')], ['expense', t('spending.short')]]} />
+      )}
     </>
   )
   if (expense) {
@@ -157,19 +161,19 @@ export default function CommitmentForm() {
   }
 
   const like = (x: Commitment) => x.category === c.category
-  const categories = listOptions('category', others, options)
+  const categories = listOptions('category', others, options).filter((x) => !TEMPORARY.includes(x.value))
   // Built-in order, not usage order: the grid should look the same every time.
   const sorted = categories.map((x) => x.value).sort((a, b) => gridRank(a) - gridRank(b))
   const grid = sorted.slice(0, 7).includes(c.category) ? sorted.slice(0, 7) : [...sorted.slice(0, 6), c.category]
 
   const purchaseName = (
-    <Field label={t(bnpl ? 'form.what' : 'form.name')}>
+    <Field label={t(temporary ? 'form.what' : 'form.name')}>
       <input className="field" value={c.name} maxLength={200} onChange={(e) => set({ name: e.target.value })}
-        placeholder={bnpl ? c.provider || t('form.optional') : ''} />
+        placeholder={temporary ? c.provider || t('form.optional') : ''} />
     </Field>
   )
   const provider = (
-    <ChipPicker label={t('form.provider')} hint={c.provider ? undefined : t('form.providerHint')} kind="provider" top={bnpl ? 5 : 3}
+    <ChipPicker label={t('form.provider')} hint={c.provider ? undefined : t('form.providerHint')} kind="provider" top={temporary ? 5 : 3}
       choices={listOptions('provider', others, options, like)} value={c.provider} onChange={setProvider} />
   )
   const spendType = (
@@ -197,35 +201,45 @@ export default function CommitmentForm() {
       {heading}
       {sms && <p dir="auto" className="card px-5 py-4 text-sm break-words whitespace-pre-line text-muted">{sms.redactedText}</p>}
 
-      {!bnpl && (
-        <div role="group" aria-label={t('form.category')} className="grid grid-cols-4 gap-2">
-          {grid.map((value) => (
-            <button key={value} type="button" aria-pressed={value === c.category} onClick={() => setCategory(value)}
-              className={`flex min-h-20 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-1 text-sm ${
-                value === c.category ? 'bg-card font-semibold ring-2 ring-main' : 'bg-card'}`}>
-              <CategoryIcon category={value} /><span className="line-clamp-2 text-center leading-tight">{f.option('category', value)}</span>
+      <div className="space-y-3">
+        <div role="group" aria-label={t('form.lasts')} className="grid grid-cols-2 gap-2">
+          {([['fixed', !temporary, 'bill'], ['temporary', temporary, 'tabby']] as const).map(([key, on, first]) => (
+            <button key={key} type="button" aria-pressed={on} onClick={() => { if (!on) switchTo(first) }}
+              className={`min-h-16 rounded-2xl px-2 py-2 text-center ${on ? 'bg-main font-semibold text-on-main' : 'bg-card'}`}>
+              <span className="block">{t(`form.${key}`)}</span>
+              <span className="block text-xs font-normal opacity-85">{t(`form.${key}Hint`)}</span>
             </button>
           ))}
-          <button type="button" className="min-h-20 rounded-2xl text-sm font-semibold text-main" onClick={() => setAllCategories(true)}>{t('lists.open')}</button>
+        </div>
+        <div role="group" aria-label={t('form.category')} className={`grid gap-2 ${temporary ? 'grid-cols-3' : 'grid-cols-4'}`}>
+          {(temporary ? TEMPORARY : grid).map((value) => (
+            <button key={value} type="button" aria-pressed={value === c.category} onClick={() => setCategory(value)}
+              className={`flex min-h-20 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-1 text-sm ${
+                value === c.category ? 'font-semibold ring-2 ring-main' : ''} ${SERVICE[value] ?? 'bg-card'}`}>
+              {!SERVICE[value] && <CategoryIcon category={value} />}
+              <span className="line-clamp-2 text-center leading-tight">{f.option('category', value)}</span>
+            </button>
+          ))}
+          {!temporary && <button type="button" className="min-h-20 rounded-2xl text-sm font-semibold text-main" onClick={() => setAllCategories(true)}>{t('lists.open')}</button>}
           {allCategories && (
             <ListSheet kind="category" choices={categories} value={c.category} onPick={setCategory} onClose={() => setAllCategories(false)}
               onRenamed={(from, to) => { if (from === c.category) setCategory(to) }} />
           )}
         </div>
-      )}
+      </div>
 
-      {!bnpl && purchaseName}
+      {!temporary && purchaseName}
 
       <div>
         <label className="card block px-5 py-4 focus-within:outline-2 focus-within:outline-main">
-          <span className="text-sm text-muted">{t(bnpl && whole && n !== 1 ? 'form.wholeAmount' : 'form.amount')}</span>
+          <span className="text-sm text-muted">{t(temporary && whole && n !== 1 ? 'form.wholeAmount' : 'form.amount')}</span>
           <span className="flex items-baseline gap-2">
             <input inputMode="decimal" value={amount} placeholder={f.num(0)} onChange={(e) => setAmount(e.target.value)}
               className="min-h-13 w-full min-w-0 bg-transparent text-4xl font-bold outline-none placeholder:text-muted/40" />
             <span className="text-muted">{f.currency}</span>
           </span>
         </label>
-        {bnpl && n !== 1 && (
+        {temporary && n !== 1 && (
           <div className="mt-2">
             <Segments label={t('form.amountIs')} value={whole ? 'whole' : 'each'} onChange={(v) => setWhole(v === 'whole')}
               options={[['whole', t('form.whole')], ['each', t('form.each')]]} />
@@ -233,7 +247,7 @@ export default function CommitmentForm() {
         )}
       </div>
 
-      {bnpl ? (
+      {temporary ? (
         <div role="group" aria-label={t('form.installments')}>
           <p className="mb-2 px-1 text-sm text-muted">{t('form.installments')}</p>
           {plan && plan.count === null && count === '' && <p className="mb-3 px-1 text-sm text-warn">{t('form.countUnknown')}</p>}
@@ -287,7 +301,7 @@ export default function CommitmentForm() {
 
       {provider}
       {spendType}
-      {bnpl ? purchaseName : payGroup}
+      {temporary ? purchaseName : payGroup}
 
       <label className="card flex min-h-16 items-center justify-between gap-3 px-5 py-3">
         <span>
@@ -300,7 +314,7 @@ export default function CommitmentForm() {
 
       <More label={t('form.more')}>
         {account}
-        {bnpl && payGroup}
+        {temporary && payGroup}
         <label className="flex min-h-13 items-center justify-between gap-3">
           <span>{t('form.autoDebit')}</span>
           <input type="checkbox" className="size-6 accent-main" checked={c.autoDebit} onChange={(e) => set({ autoDebit: e.target.checked })} />
@@ -333,7 +347,9 @@ export default function CommitmentForm() {
   )
 }
 
-const GRID = ['bill', 'subscription', 'loan', 'family', 'housing', 'savings', 'other', 'installment_purchase']
+/** Tabby and Tamara are known by their colours; other categories have an icon. */
+const SERVICE: Record<string, string> = { tabby: 'bg-tabby text-tabby-ink text-base font-bold', tamara: 'bg-tamara text-tamara-ink text-base font-bold' }
+const GRID = ['bill', 'subscription', 'loan', 'family', 'housing', 'savings', 'other']
 const gridRank = (category: string) => GRID.indexOf(category) + 1 || 99
 
 /** Free money in the first cycle this commitment touches, with and without the change. */

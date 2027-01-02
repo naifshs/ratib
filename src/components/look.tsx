@@ -1,5 +1,5 @@
 import {
-  House, Landmark, PiggyBank, ReceiptText, Repeat, ShoppingBag, Tag, Users, Wallet, type LucideIcon,
+  Coins, House, Landmark, ReceiptText, Repeat, ShoppingBag, Tag, Users, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,7 +9,7 @@ const LOOKS: Record<string, { Icon: LucideIcon; color: string }> = {
   family: { Icon: Users, color: 'text-family' },
   bill: { Icon: ReceiptText, color: 'text-bills' },
   subscription: { Icon: Repeat, color: 'text-bills' },
-  savings: { Icon: PiggyBank, color: 'text-main' },
+  savings: { Icon: Coins, color: 'text-main' },
   installment_purchase: { Icon: ShoppingBag, color: 'text-bnpl' },
   other: { Icon: Wallet, color: 'text-muted' },
 }
