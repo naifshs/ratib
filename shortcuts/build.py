@@ -1,9 +1,9 @@
-"""Builds the iPhone shortcut as an unsigned file. iOS only opens it after `shortcuts sign` on a Mac.
+"""Builds the iPhone shortcuts as unsigned files. iOS only opens them after `shortcuts sign` on a Mac.
 
-The file is public: it holds no token. The iPhone asks for it when the shortcut is added.
+The files are public: they hold no token. The iPhone asks for it when the first shortcut is added.
 
-Without a Mac: python3 shortcuts/build.py unsigned, sign the file at https://sign.shortcuty.app (an independent service),
-compare the signed file's content with what was sent, and save it in public/ under the same name.
+Without a Mac: python3 shortcuts/build.py unsigned, sign each file with the documented API of
+https://sign.shortcuty.app (an independent service), compare the signed file's content with what was sent, and save it in public/ under the same name.
 """
 import plistlib
 import sys
@@ -11,7 +11,9 @@ import uuid
 from pathlib import Path
 
 URL = 'https://utlbhvmnqfarvbwugxdr.supabase.co/functions/v1/ingest-sms'
-NAME = 'سجّل مصروف'  # the file's name becomes the shortcut's name, which Siri listens for
+# The file's name becomes the shortcut's name. Siri listens for the first one.
+NAME = 'سجّل مصروف'
+COLLECT = 'سحب رسائل البنك'
 # Messages with these words never leave the iPhone. The server rejects codes too.
 CODES = ['رمز', 'OTP']
 HERE = '\ufffc'  # stands for a variable inside a text
@@ -123,7 +125,69 @@ shortcut = workflow([
      'Text': 'الصق الرمز السري من راتب'},
 ])
 
+# ---- Collects past bank messages into one text file, to learn how each bank writes. It sends nothing. ----
+
+WORDS = ['شراء', 'سداد', 'حوالة', 'تحويل', 'استرداد', 'إيداع', 'شحن', 'Purchase', 'Transfer']
+DIGIT = '[0-9٠-٩]'
+# One look at the whole message: a banking word, a currency, and a masked number or a time. Anything that could hold a code is out.
+IS_BANK = ''.join([
+    '(?is)^',
+    r'(?!.*(?:رمز|كلم[ةه] (?:ال)?(?:مرور|سر)|الرقم السري|كود|\botp\b|\bcode\b|passcode|password|verification))',
+    r'(?=.*(?:شراء|مشتريات|سداد|فاتور|حوال|تحويل|استرداد|استرجاع|مسترد|[إا]يداع|شحن|خصم|purchase|\bpos\b|transfer|refund|revers|deposit|payment|sadad|top.?up))',
+    r'(?=.*(?:ريال|ر\.? ?س|\bsar|sar\b|\bsr\b|[0-9]sr\b|\u20C1|\uFDFC))',
+    rf'(?=.*(?:[*x•]+ ?{DIGIT}{{3,4}}|{DIGIT}{{3,4}}[*x•;]|{DIGIT}{{1,2}}:{DIGIT}{{2}}))',
+    '.+$',
+])
+# Everything but the last 4 digits of a long number, also when it is written in groups
+LONG_NUMBER = (rf'{DIGIT}{{3,}}(?={DIGIT}{{4}}(?!{DIGIT}))'
+               rf'|(?<!{DIGIT})(?:{DIGIT}{{4}}[ -]){{2,}}(?={DIGIT}{{2,4}}(?!{DIGIT}))')
+HAS_VALUE = 100
+FOUND = {'Type': 'Variable', 'VariableName': 'الرسائل'}
+
+
+def of_message(name):
+    return {'Type': 'Variable', 'VariableName': 'Repeat Item', 'Aggrandizements': [{
+        'Type': 'WFPropertyVariableAggrandizement', 'PropertyName': name,
+        'PropertyUserInfo': {'WFLinkEntityContentPropertyUserInfoPropertyIdentifier': name}}]}
+
+
+def find_messages(name, words, limit):
+    rows = [{'Property': 'body', 'Operator': CONTAINS, 'Removable': True, 'Values': {'String': text(w), 'Unit': 4}} for w in words]
+    return {'WFWorkflowActionIdentifier': 'com.apple.MobileSMS.MessageEntity', 'WFWorkflowActionParameters': {
+        'UUID': uid(name),
+        'AppIntentDescriptor': {'TeamIdentifier': '0000000000', 'BundleIdentifier': 'com.apple.MobileSMS', 'Name': 'Messages',
+                                'AppIntentIdentifier': 'MessageEntity', 'ActionRequiresAppInstallation': True},
+        'WFContentItemFilter': {'Value': {'WFActionParameterFilterPrefix': 0, 'WFContentPredicateBoundedDate': False,
+                                          'WFActionParameterFilterTemplates': rows},
+                                'WFSerializationType': 'WFContentPredicateTableTemplate'},
+        'WFContentItemSortProperty': 'date', 'WFContentItemSortOrder': 'Latest First',
+        'WFContentItemLimitEnabled': True, 'WFContentItemLimitNumber': limit}}
+
+
+each = {'GroupingIdentifier': uid('each')}
+collect = workflow([
+    find_messages('messages', WORDS, 300),
+    action('repeat.each', **each, WFControlFlowMode=0, WFInput=value(out('messages', 'Message'))),
+    action('text.match', 'bank', text=text('{}', of_message('body')), WFMatchTextPattern=IS_BANK, WFMatchTextCaseSensitive=False),
+    *when('is-bank', out('bank', 'Matches'), HAS_VALUE, [
+        action('text.replace', 'masked', WFInput=text('{}', out('bank', 'Matches')), WFReplaceTextFind=LONG_NUMBER,
+               WFReplaceTextReplace='**', WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=False),
+        action('gettext', 'entry', WFTextActionText=text('المرسل: {}\nالتاريخ: {}\n{}\n----------',
+               of_message('conversation'), of_message('date'), out('masked', 'Updated Text'))),
+        action('appendvariable', WFVariableName=FOUND['VariableName'], WFInput=value(out('entry', 'Text'))),
+    ]),
+    action('repeat.each', 'each-end', **each, WFControlFlowMode=2),
+    *when('any-found', FOUND, HAS_VALUE, [
+        action('gettext', 'all', WFTextActionText=text('{}', FOUND)),
+        action('setitemname', 'file', WFInput=value(out('all', 'Text')), WFName='رسائل البنك.txt'),
+        action('documentpicker.save', 'saved', WFInput=value(out('file', 'Renamed Item')), WFAskWhereToSave=True),
+    ], [
+        action('showresult', Text='لم أجد رسائل بنك. صوّر هذه الشاشة وأرسلها في المحادثة.'),
+    ]),
+], 59412, 0x1D6353FF)
+
 if __name__ == '__main__':
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f'{NAME}.shortcut').write_bytes(plistlib.dumps(shortcut, fmt=plistlib.FMT_BINARY))
+    for name, content in {NAME: shortcut, COLLECT: collect}.items():
+        (folder / f'{name}.shortcut').write_bytes(plistlib.dumps(content, fmt=plistlib.FMT_BINARY))
