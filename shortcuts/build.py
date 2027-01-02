@@ -94,12 +94,29 @@ def workflow(actions, glyph, color, questions=()):
     }
 
 
-CONTAINS, HAS_NO_VALUE = 99, 101
+CONTAINS, HAS_VALUE, HAS_NO_VALUE = 99, 100, 101
 MESSAGE = {'Type': 'Variable', 'VariableName': 'الرسالة'}
+
+DIGIT = '[0-9٠-٩]'
+CURRENCY = r'ريال|(?<!\p{L})ر\.? ?س(?!\p{L})|\bsar|sar\b|\bsr\b|[0-9]sr\b|\u20C1|\uFDFC'
+FOREIGN = r'\b(?:usd|eur|gbp|aed|kwd|bhd|qar|omr|egp|try)\b|\$|€|£|دولار|يورو|درهم|دينار'
+# One automation can run on every message, so the shortcut itself decides what may leave the iPhone: a word for a
+# transaction, a currency, and what only banks write: a masked number, or a date with its time next to it.
+# Codes are out, and so are a biller's thanks for a payment the bank reports itself, and Tabby's receipt (entered by hand).
+IS_TRANSACTION = ''.join([
+    '(?is)^',
+    r'(?!.*(?:رمز|كلم[ةه] (?:ال)?(?:مرور|سر)|الرقم السري|كود|\botp\b|\bcode\b|passcode|password|verification|نشكرك على سداد|نوع التمويل))',
+    r'(?=.*(?:شراء|مشتريات|نقاط بيع|سداد|مدفوعات|فاتور|حوال|تحويل|استرداد|استرجاع|مسترد|مرتجع|عكس عملي|[إا]عادة مبلغ|[إا]يداع|[إا]ضافة مبلغ'
+    r'|شحن|سحب|صراف|خصم قسط|خصم مبلغ|تم خصم|purchase|\bpos\b|transfer|refund|revers|deposit|withdraw|\batm\b|payment|sadad|top.?up))',
+    rf'(?=.*(?:{CURRENCY}|{FOREIGN}))',
+    rf'(?=.*(?:(?:[*•]+|(?<![a-z])x{{2,}}) ?{DIGIT}{{3,4}}|{DIGIT}{{3,4}}[*•;]'
+    rf'|{DIGIT}{{1,4}}[-/]{DIGIT}{{1,2}}[-/]{DIGIT}{{1,4}}[^0-9٠-٩\n]{{1,8}}{DIGIT}{{1,2}}:{DIGIT}{{2}}))',
+    '.+$',
+])
 
 shortcut = workflow([
     action('gettext', 'token', WFTextActionText=''),
-    # An automation passes the bank's message. Without one, a person or Siri started the shortcut: ask.
+    # An automation passes the message it received. Without one, a person or Siri started the shortcut: ask.
     *when('by-hand', INPUT, HAS_NO_VALUE, [
         action('ask', 'amount', WFAskActionPrompt='كم المبلغ؟', WFInputType='Number'),
         action('ask', 'what', WFAskActionPrompt='على ماذا؟', WFInputType='Text'),
@@ -108,7 +125,9 @@ shortcut = workflow([
         save('expense', 'Text', MESSAGE),
     ], [
         action('gettext', 'received', WFTextActionText=text('{}', INPUT)),
-        save('received', 'Text', MESSAGE),
+        action('text.match', 'transaction', text=text('{}', out('received', 'Text')),
+               WFMatchTextPattern=IS_TRANSACTION, WFMatchTextCaseSensitive=False),
+        *when('is-transaction', out('transaction', 'Matches'), HAS_VALUE, [save('received', 'Text', MESSAGE)], [action('exit')]),
     ]),
     *(a for code in CODES for a in when(f'code-{code}', MESSAGE, CONTAINS, [action('exit')],
                                         WFConditionalActionString=code)),
@@ -128,7 +147,6 @@ shortcut = workflow([
 # ---- Collects past bank messages into one text file, to learn how each bank writes. It sends nothing. ----
 
 WORDS = ['شراء', 'سداد', 'حوالة', 'تحويل', 'استرداد', 'إيداع', 'شحن', 'Purchase', 'Transfer']
-DIGIT = '[0-9٠-٩]'
 # One look at the whole message: a banking word, a currency, and a masked number or a time. Anything that could hold a code is out.
 IS_BANK = ''.join([
     '(?is)^',
@@ -141,7 +159,6 @@ IS_BANK = ''.join([
 # Everything but the last 4 digits of a long number, also when it is written in groups
 LONG_NUMBER = (rf'{DIGIT}{{3,}}(?={DIGIT}{{4}}(?!{DIGIT}))'
                rf'|(?<!{DIGIT})(?:{DIGIT}{{4}}[ -]){{2,}}(?={DIGIT}{{2,4}}(?!{DIGIT}))')
-HAS_VALUE = 100
 FOUND = {'Type': 'Variable', 'VariableName': 'الرسائل'}
 
 
