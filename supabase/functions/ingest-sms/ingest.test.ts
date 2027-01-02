@@ -66,6 +66,9 @@ describe('parsing', () => {
     ['خصم قسط تمويل\nمن 111*222\nالقسط 1,910 SAR\nالمبلغ المتبقي 40000 SAR\nلـ تمويل شخصي\nفي 28/11/26 04:20', { kind: 'bill_payment', amount: 1910, merchant: 'تمويل شخصي' }],
     ['رصيد غير كافي-شراء عبر الإنترنت\nمن:3141;فيزا-Apple Pay\nب:72.10SR \nفي:BOOK SHOP\n28/11/26 12:12', { kind: 'declined', amount: 72.1, merchant: 'BOOK SHOP' }],
     ['ايداع رواتب\nمبلغ SAR 9000\nحساب9876*\nفي 28/11/26 01:50', { kind: 'transfer_in', amount: 9000 }],
+    ['Local POS Purchase\nAmount: SAR 13.50\nCard: *3141 - mada (Apple Pay)\nAt: CORNER CAFE\nOn: 2026-11-28 13:55', { kind: 'purchase', amount: 13.5, currency: 'SAR', merchant: 'CORNER CAFE', occurredOn: '2026-11-28' }],
+    ['Local Online Purchase\nAmount: SAR 88.25\nCard: *3141 - mada (Apple Pay)\nAt: BOOK*Shop\nAccount number: *2718\nOn: 2026-11-28 13:55', { kind: 'purchase', amount: 88.25, merchant: 'BOOK*Shop' }],
+    ['حوالة بين حساباتك\nمبلغ:SR 45\nمن:1414\nالى:2718\n26/11/28 13:01', { kind: 'transfer_out', amount: 45, merchant: null, occurredOn: '2026-11-28' }],
   ])('reads each bank: %s', (text, want) => {
     expect(read(text)).toMatchObject(want)
   })
