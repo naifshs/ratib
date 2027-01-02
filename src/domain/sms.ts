@@ -20,7 +20,8 @@ export function suggestSpendType(m: SmsMessage, rules: MerchantRule[], commitmen
     ?? commitments.find((c) => c.provider && merchantKey(c.provider) === key)?.spendType ?? null
 }
 
-const sameName = (a: string, b: string) => {
+/** One name is the other, or holds it as whole words. */
+export const sameName = (a: string, b: string) => {
   const [x, y] = [merchantKey(a), merchantKey(b)]
   const holds = (long: string, short: string) => short.length >= 3 && ` ${long} `.includes(` ${short} `)
   return x !== '' && (x === y || holds(x, y) || holds(y, x))

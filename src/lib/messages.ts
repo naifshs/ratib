@@ -1,12 +1,18 @@
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { accountOf, keyToLearn, otherHalf, ownTransfer } from '../domain/accounts'
 import type { DueItem } from '../domain/cycle'
+import { canRecord, enteredByHand, readPlan, type Plan } from '../domain/plans'
 import { bestMatch, matchMessage, merchantKey, messageDate, riyals, suggestSpendType, type Match } from '../domain/sms'
 import type { DailyExpense, Payment, SmsMessage } from '../domain/types'
 import { useStore } from '../store'
 import { useFormat } from './format'
 
+interface Action { label: string; run: () => void }
+
 export interface Reading {
+  /** a new Tabby or Tamara purchase */
+  plan?: Plan
   /** the other account, when it is a transfer between the user's own; '' = not known which */
   own: string | null
   matches: Match[]
@@ -14,15 +20,19 @@ export interface Reading {
   /** asks about the best match */
   question: string | null
   /** what one tap would do, when nothing is left to fill in */
-  quick: { label: string; run: () => void } | null
+  quick: Action | null
+  /** what stands next to it; without one, the message can be reviewed */
+  second?: Action | null
 }
 
 /** What a bank message seems to be, and the actions that settle it. */
 export function useMessages() {
   const { t } = useTranslation()
   const f = useFormat()
+  const navigate = useNavigate()
   const state = useStore()
-  const { confirmMessage, ignoreMessage, reopenMessage, saveAccountKeys, showToast, rules, accountKeys, messages, commitments, payments, expenses, today } = state
+  const { confirmMessage, ignoreMessage, reopenMessage, saveAccountKeys, showToast, rules, accountKeys, messages, commitments, payments, expenses, today,
+    saveCommitments, deleteCommitment, pay } = state
 
   const done = (m: SmsMessage, text: string) => showToast({ text, undo: () => reopenMessage(m.id) })
 
@@ -55,11 +65,44 @@ export function useMessages() {
     if (key && !accountKeys.some((k) => k.key === key && k.account === account)) saveAccountKeys([{ key, account }])
   }
   function ignore(m: SmsMessage) {
-    showToast({ text: t('sms.didIgnore'), undo: () => reopenMessage(m.id) })
-    return ignoreMessage(m.id)
+    const recorded = commitments.find((c) => c.id === m.id)
+    if (!recorded) {
+      showToast({ text: t('sms.didIgnore'), undo: () => reopenMessage(m.id) })
+      return ignoreMessage(m.id)
+    }
+    const paid = payments.filter((p) => p.commitmentId === m.id)
+    showToast({ text: t('sms.didIgnore'), undo: () => { reopenMessage(m.id); saveCommitments([recorded]); if (paid.length) pay(paid) } })
+    return deleteCommitment(m.id)
+  }
+
+  /** A new Tabby or Tamara purchase: already among the commitments, entered by hand before, or still missing something. */
+  function readPurchase(m: SmsMessage, plan: Plan): Reading {
+    const base = { plan, own: null, matches: [], best: null }
+    const service = t(`category.${plan.service}`)
+    const complete = { label: t('sms.complete'), run: () => navigate(`/add?sms=${m.id}`) }
+    const c = commitments.find((x) => x.id === m.id)
+    if (c) {
+      const facts = { service, amount: f.money(c.amount), type: f.option('spendType', c.spendType) }
+      const question = c.installments === 1 ? t('sms.planOnce', { ...facts, date: f.date(c.firstDueDate) })
+        : c.installments ? t('sms.planMany', { ...facts, n: f.num(c.installments) }) : t('sms.planNoCount', facts)
+      return {
+        ...base, question, quick: { ...complete, run: () => navigate(`/edit/${m.id}`) },
+        second: c.installments ? { label: t('sms.planRight'), run: () => { done(m, t('sms.didPlan', { name: c.name })); void confirmMessage(m.id, {}) } } : null,
+      }
+    }
+    const twin = enteredByHand(m, plan, state)
+    if (twin) {
+      return {
+        ...base, question: t('sms.planTwin', { service, name: twin.name }),
+        quick: { label: t('sms.planSame'), run: () => settle(m) }, second: { ...complete, label: t('sms.planAnother') },
+      }
+    }
+    return { ...base, question: t(canRecord(plan) ? 'sms.planNot' : 'sms.planNoPayment', { service }), quick: complete }
   }
 
   function read(m: SmsMessage): Reading {
+    const plan = readPlan(m)
+    if (plan) return readPurchase(m, plan)
     const known = ownTransfer(m, accountKeys)
     const other = otherHalf(m, messages, accountKeys)
     // Both messages of one known transfer are settled together
@@ -102,6 +145,8 @@ export function useMessages() {
   function outcome(m: SmsMessage) {
     if (m.kind === 'declined') return t('sms.wasDeclined')
     if (m.status === 'ignored') return t('sms.wasIgnored')
+    const plan = commitments.find((c) => c.id === m.id)
+    if (plan) return `${f.option('category', plan.category)}: ${plan.name}`
     const paid = payments.filter((p) => p.smsId === m.id)
       .map((p) => commitments.find((c) => c.id === p.commitmentId)?.name ?? '').filter(Boolean)
     if (paid.length) return t('sms.wasPayment', { name: paid.join(t('comma')) })
@@ -112,5 +157,7 @@ export function useMessages() {
     return t('sms.wasConfirmed')
   }
 
-  return { read, addExpense, payItems, settle, settleOwn, ignore, outcome, accountOf: (m: SmsMessage) => accountOf(m, accountKeys), reopen: (m: SmsMessage) => reopenMessage(m.id) }
+  const nameOf = (m: SmsMessage) => readPlan(m)?.shop ?? m.merchant ?? t(`sms.kind.${m.kind}`)
+
+  return { read, nameOf, addExpense, payItems, settle, settleOwn, ignore, outcome, accountOf: (m: SmsMessage) => accountOf(m, accountKeys), reopen: (m: SmsMessage) => reopenMessage(m.id) }
 }

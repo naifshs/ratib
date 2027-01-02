@@ -90,7 +90,9 @@ const endOf = (c: Commitment, payday: number) => (c.archivedAt ? toISO(new Date(
 function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { payments, today, settings: { payday } } = useStore()
+  const { payments, messages, today, settings: { payday } } = useStore()
+  /** recorded from a message, and still to be completed by the user */
+  const waits = messages.some((m) => m.id === c.id && m.status === 'pending')
   const p = progress(c, payments, today, payday)
   const st = status(c, today, payday)
   const sub = tile ? `${t(c.archivedAt ? 'status.archived' : 'status.finished')} · ${f.month(endOf(c, payday))}`
@@ -108,7 +110,7 @@ function Row({ c, tile, next, onOpen }: { c: Commitment; tile: boolean; next: st
           <Money value={c.amount} />
         </span>
         <span className="flex justify-between gap-3 text-sm text-muted">
-          <span className="min-w-0 truncate">{sub}</span>
+          <span className="min-w-0 truncate">{waits && <span className="font-semibold text-warn">{t('sms.complete')} · </span>}{sub}</span>
           {p && p.total > 1 && <span className="shrink-0">{t('list.progress', { done: f.num(p.done), total: f.num(p.total) })}</span>}
         </span>
         {p && p.total > 1 && !tile && (

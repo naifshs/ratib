@@ -74,7 +74,7 @@ const Message = ({ children }: { children: ReactNode }) => (
 
 function Shell() {
   const { t } = useTranslation()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { status, load, problem, dismissProblem, toast, showToast } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
@@ -101,7 +101,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/commitments" element={<Commitments />} />
-          <Route path="/add" element={<CommitmentForm key="add" />} />
+          <Route path="/add" element={<CommitmentForm key={search} />} />
           <Route path="/edit/:id" element={<CommitmentForm key={pathname} />} />
           <Route path="/forecast" element={<Forecast />} />
           <Route path="/accounts" element={<Accounts />} />

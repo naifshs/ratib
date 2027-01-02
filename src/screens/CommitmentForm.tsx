@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import ChipPicker from '../components/ChipPicker'
 import { More } from '../components/CommitmentSheet'
 import ExpenseForm from '../components/ExpenseForm'
@@ -9,8 +9,10 @@ import ListSheet from '../components/ListSheet'
 import { Money, Segments } from '../components/ui'
 import { cycleIndex, cycleRange, lastDueDate, nextSalary, totalCost, unpaidCycles } from '../domain/cycle'
 import { isActive, listOptions, payGroups, usualFor } from '../domain/options'
+import { planCommitment, readPlan, type Plan } from '../domain/plans'
+import { merchantKey, messageDate, riyals } from '../domain/sms'
 import { isBnpl, overlapsBudget, round2, summarize } from '../domain/summary'
-import { FREQUENCIES, type Commitment } from '../domain/types'
+import { FREQUENCIES, type Commitment, type SmsMessage } from '../domain/types'
 import { useFormat } from '../lib/format'
 import { parseAmount } from '../lib/number'
 import { useStore } from '../store'
@@ -27,23 +29,39 @@ const blank = (today: string): Commitment => ({
   createdAt: new Date().toISOString(),
 })
 
+/** A message whose format is not known yet still gives the shop and the amount. */
+const planOf = (m: SmsMessage): Plan =>
+  readPlan(m) ?? { service: 'tabby', shop: m.merchant, each: null, total: riyals(m), count: null, due: null }
+
 export default function CommitmentForm() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const { t } = useTranslation()
   const f = useFormat()
   const navigate = useNavigate()
-  const { commitments, budgets, options, today, settings: { payday }, saveCommitments, deleteCommitment, showToast } = useStore()
+  const {
+    commitments, budgets, options, messages, rules, today, settings: { payday }, saveCommitments, deleteCommitment, confirmMessage, showToast,
+  } = useStore()
   const existing = commitments.find((c) => c.id === id)
-  const [c, setC] = useState(() => existing ?? blank(today))
+  /** the message this purchase came from, as long as it waits for the user to complete it */
+  const [sms] = useState(() => messages.find((m) => m.status === 'pending' && m.id === (id ?? params.get('sms'))))
+  const [plan] = useState(() => sms && planOf(sms))
+  const [c, setC] = useState((): Commitment => {
+    const start = existing ?? (sms && plan ? planCommitment(sms, plan, { commitments, messages, rules }, payday, '') : blank(today))
+    // The shop stands in for a name until the user types what was bought.
+    return sms && start.name === start.provider ? { ...start, name: '' } : start
+  })
   const bnpl = isBnpl(c)
-  const [amount, setAmount] = useState(existing ? String(existing.amount) : '')
+  const [amount, setAmount] = useState(existing ? String(existing.amount) : String(plan?.each ?? plan?.total ?? ''))
   /** what the typed amount is: the whole purchase, or one payment */
-  const [whole, setWhole] = useState(!existing)
-  const [count, setCount] = useState(existing ? String(existing.installments ?? '') : '1')
-  const [otherCount, setOtherCount] = useState(!!existing?.installments && !COUNTS.includes(String(existing.installments)))
+  const [whole, setWhole] = useState(!existing && !plan?.each)
+  const [count, setCount] = useState(existing ? String(existing.installments ?? '') : plan ? String(plan.count ?? '') : '1')
+  const [otherCount, setOtherCount] = useState(count !== '' && !COUNTS.includes(count))
   const [ongoing, setOngoing] = useState(existing ? existing.installments === null : true)
-  const [when, setWhen] = useState<When | null>(existing ? 'date' : null)
-  const [touched, setTouched] = useState({ spendType: !!existing, payGroup: !!existing, account: !!existing })
+  const [when, setWhen] = useState<When | null>(existing || plan?.count === 1 ? 'date' : null)
+  const [touched, setTouched] = useState({
+    spendType: !!existing && !(sms && c.spendType === 'other'), payGroup: !!existing && !sms, account: !!existing && !(sms && !c.account),
+  })
   const [expense, setExpense] = useState(false)
   const [allCategories, setAllCategories] = useState(false)
   const [showMissing, setShowMissing] = useState(false)
@@ -55,6 +73,7 @@ export default function CommitmentForm() {
   const active = others.filter((x) => isActive(x, today, payday))
   const groups = payGroups(active)
   const salary = nextSalary(today, payday)
+  const bought = sms ? messageDate(sms) : today
 
   const set = (change: Partial<Commitment>) => setC((old) => ({ ...old, ...change }))
   const pick = (key: 'spendType' | 'payGroup' | 'account') => (value: string) => {
@@ -82,7 +101,7 @@ export default function CommitmentForm() {
   const each = typed !== null && bnpl && whole && n && countOk ? round2(typed / n) : typed
   // One payment waits for the salary; several usually start on the day of purchase.
   const date: When = when ?? (bnpl && n !== 1 ? 'today' : 'salary')
-  const firstDueDate = date === 'today' ? today : date === 'salary' ? salary.payOn : c.firstDueDate
+  const firstDueDate = date === 'today' ? bought : date === 'salary' ? salary.payOn : c.firstDueDate
   const name = c.name.trim() || (bnpl ? c.provider : '')
   // Tabby and Tamara purchases are paid together, under the group already in use for them.
   const bnplGroup = active.find((x) => x.category === c.category && x.payGroup)?.payGroup ?? t(`category.${bnpl ? c.category : 'tabby'}`)
@@ -106,6 +125,9 @@ export default function CommitmentForm() {
     // Choosing a provider that has no group yet puts its other commitments in the new group.
     const joined = !bnpl && joins && !joins.exists ? joins.members.map((m) => ({ ...m, payGroup: joins.value })) : []
     saveCommitments([draft, ...joined])
+    // The next purchase from this shop gets the same type.
+    const rule = plan?.shop && draft.spendType !== 'other' ? { merchantPattern: merchantKey(plan.shop), spendType: draft.spendType } : undefined
+    if (sms) confirmMessage(sms.id, { rule })
     showToast({ text: t(existing ? 'toast.saved' : 'toast.added', { name }) })
     navigate(`/commitments?view=${bnpl ? 'bnpl' : 'fixed'}`)
   }
@@ -115,7 +137,7 @@ export default function CommitmentForm() {
       <h1 className="mb-4 px-1 text-2xl font-bold">{t(existing ? 'form.edit' : 'form.add')}</h1>
       <Segments label={t('form.kind')} value={expense ? 'expense' : bnpl ? c.category : 'fixed'}
         options={[['tabby', t('category.tabby')], ['tamara', t('category.tamara')], ['fixed', t('form.fixed')],
-          ...(existing ? [] : [['expense', t('spending.short')] as [string, string]])]}
+          ...(existing || sms ? [] : [['expense', t('spending.short')] as [string, string]])]}
         onChange={(v) => {
           setExpense(v === 'expense')
           if (v === 'tabby' || v === 'tamara') setCategory(v)
@@ -171,6 +193,7 @@ export default function CommitmentForm() {
   return (
     <form onSubmit={submit} className="space-y-7 [&_.field]:bg-card" noValidate>
       {heading}
+      {sms && <p dir="auto" className="card px-5 py-4 text-sm break-words whitespace-pre-line text-muted">{sms.redactedText}</p>}
 
       {!bnpl && (
         <div role="group" aria-label={t('form.category')} className="grid grid-cols-4 gap-2">
@@ -211,6 +234,7 @@ export default function CommitmentForm() {
       {bnpl ? (
         <div role="group" aria-label={t('form.installments')}>
           <p className="mb-2 px-1 text-sm text-muted">{t('form.installments')}</p>
+          {plan && plan.count === null && count === '' && <p className="mb-3 px-1 text-sm text-warn">{t('form.countUnknown')}</p>}
           <div className="flex flex-wrap gap-2">
             {COUNTS.map((x) => (
               <button key={x} type="button" className="chip justify-center" aria-pressed={!otherCount && count === x}
@@ -244,7 +268,7 @@ export default function CommitmentForm() {
       <div role="group" aria-label={t('form.firstDueDate')}>
         <p className="mb-2 px-1 text-sm text-muted">{t(n === 1 ? 'form.dueDate' : 'form.firstDueDate')}</p>
         <div className="grid grid-cols-3 gap-2">
-          {([['today', t('form.today'), f.date(today)], ['salary', t('form.nextSalary'), f.weekday(salary.date)], ['date', t('form.otherDate'), date === 'date' && dateOk ? f.date(firstDueDate) : '']] as const)
+          {([['today', t(bought === today ? 'form.today' : 'form.purchaseDay'), f.date(bought)], ['salary', t('form.nextSalary'), f.weekday(salary.date)], ['date', t('form.otherDate'), date === 'date' && dateOk ? f.date(firstDueDate) : '']] as const)
             .map(([v, text, sub]) => (
               <button key={v} type="button" aria-pressed={v === date} onClick={() => { if (v === 'date') set({ firstDueDate }); setWhen(v) }}
                 className={`min-h-16 rounded-2xl px-2 py-2 text-center ${v === date ? 'bg-main font-semibold text-on-main' : 'bg-card'}`}>

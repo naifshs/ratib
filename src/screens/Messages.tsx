@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import MessageSheet from '../components/MessageSheet'
 import { Segments } from '../components/ui'
 import { useMessages, type Reading } from '../lib/messages'
+import { readPlan } from '../domain/plans'
 import type { SmsKind, SmsMessage } from '../domain/types'
 import { unknownNumbers } from '../domain/accounts'
 import { messageDate } from '../domain/sms'
@@ -79,10 +80,12 @@ function Icon({ kind }: { kind: SmsKind }) {
 function Amount({ m }: { m: SmsMessage }) {
   const { t } = useTranslation()
   const f = useFormat()
-  if (m.amount === null) return <span className="shrink-0 text-sm text-muted">{t('sms.noAmount')}</span>
+  const plan = readPlan(m)
+  const amount = plan ? plan.each ?? plan.total : m.amount
+  if (amount === null) return <span className="shrink-0 text-sm text-muted">{t('sms.noAmount')}</span>
   return (
     <span className={`shrink-0 font-semibold whitespace-nowrap ${m.kind === 'declined' ? 'text-muted line-through' : ''}`}>
-      <bdi>{f.num(m.amount)}</bdi> <span className="text-[0.7em] font-normal opacity-75">{m.currency === null || m.currency === 'SAR' ? f.currency : m.currency}</span>
+      <bdi>{f.num(amount)}</bdi> <span className="text-[0.7em] font-normal opacity-75">{plan || m.currency === null || m.currency === 'SAR' ? f.currency : m.currency}</span>
     </span>
   )
 }
@@ -90,16 +93,18 @@ function Amount({ m }: { m: SmsMessage }) {
 function Pending({ m, reading, onOpen }: { m: SmsMessage; reading: Reading; onOpen: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { ignore, accountOf } = useMessages()
+  const { ignore, accountOf, nameOf } = useMessages()
   const account = accountOf(m)
-  const { question, quick } = reading
+  const { question, quick, plan, second } = reading
+  const name = nameOf(m)
+  const kind = plan ? t(`category.${plan.service}`) : m.merchant && t(`sms.kind.${m.kind}`)
   return (
-    <article className="card p-4" aria-label={m.merchant ?? t(`sms.kind.${m.kind}`)}>
+    <article className="card p-4" aria-label={name}>
       <div className="flex items-center gap-3">
         <Icon kind={m.kind} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{m.merchant ?? t(`sms.kind.${m.kind}`)}</p>
-          <p className="truncate text-sm text-muted">{m.merchant && `${t(`sms.kind.${m.kind}`)} · `}{f.date(messageDate(m))}{account && ` · ${account}`}</p>
+          <p className="truncate font-semibold">{name}</p>
+          <p className="truncate text-sm text-muted">{kind && `${kind} · `}{f.date(messageDate(m))}{account && ` · ${account}`}</p>
         </div>
         <Amount m={m} />
       </div>
@@ -109,7 +114,8 @@ function Pending({ m, reading, onOpen }: { m: SmsMessage; reading: Reading; onOp
       {question && <p className="mt-3 px-1 text-[0.9375rem]">{question}</p>}
       <div className="mt-3 flex gap-2">
         {quick && <button className="btn-main min-w-0 flex-1" onClick={quick.run}><span className="truncate">{quick.label}</span></button>}
-        <button className={`${quick ? 'btn-soft' : 'btn-main flex-1'}`} onClick={onOpen}>{t(quick ? 'sms.edit' : 'sms.review')}</button>
+        {second ? <button className="btn-soft" onClick={second.run}>{second.label}</button>
+          : !plan && <button className={`${quick ? 'btn-soft' : 'btn-main flex-1'}`} onClick={onOpen}>{t(quick ? 'sms.edit' : 'sms.review')}</button>}
         <button className="btn px-3 text-muted" onClick={() => ignore(m)}>{t('sms.ignore')}</button>
       </div>
     </article>
@@ -117,14 +123,13 @@ function Pending({ m, reading, onOpen }: { m: SmsMessage; reading: Reading; onOp
 }
 
 function Handled({ m, onOpen }: { m: SmsMessage; onOpen: () => void }) {
-  const { t } = useTranslation()
   const f = useFormat()
-  const { outcome } = useMessages()
+  const { outcome, nameOf } = useMessages()
   return (
     <button type="button" onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-start">
       <Icon kind={m.kind} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">{m.merchant ?? t(`sms.kind.${m.kind}`)}</span>
+        <span className="block truncate font-semibold">{nameOf(m)}</span>
         <span className="block truncate text-sm text-muted">{f.date(messageDate(m))} · {outcome(m)}</span>
       </span>
       <Amount m={m} />

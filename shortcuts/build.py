@@ -102,15 +102,20 @@ CURRENCY = r'ريال|(?<!\p{L})ر\.? ?س(?!\p{L})|\bsar|sar\b|\bsr\b|[0-9]sr\b|
 FOREIGN = r'\b(?:usd|eur|gbp|aed|kwd|bhd|qar|omr|egp|try)\b|\$|€|£|دولار|يورو|درهم|دينار'
 # One automation can run on every message, so the shortcut itself decides what may leave the iPhone: a word for a
 # transaction, a currency, and what only banks write: a masked number, or a date with its time next to it.
-# Codes are out, and so are a biller's thanks for a payment the bank reports itself, and Tabby's receipt (entered by hand).
+# A new purchase confirmed by Tabby or Tamara may leave too, with an amount; their reminders and offers may not.
+# Codes are out, and so are a biller's thanks for a payment the bank reports itself.
 IS_TRANSACTION = ''.join([
     '(?is)^',
-    r'(?!.*(?:رمز|كلم[ةه] (?:ال)?(?:مرور|سر)|الرقم السري|كود|\botp\b|\bcode\b|passcode|password|verification|نشكرك على سداد|نوع التمويل))',
+    r'(?!.*(?:رمز|كلم[ةه] (?:ال)?(?:مرور|سر)|الرقم السري|كود|\botp\b|\bcode\b|passcode|password|verification|نشكرك على سداد))',
+    '(?:',
     r'(?=.*(?:شراء|مشتريات|نقاط بيع|سداد|مدفوعات|فاتور|حوال|تحويل|استرداد|استرجاع|مسترد|مرتجع|عكس عملي|[إا]عادة مبلغ|[إا]يداع|[إا]ضافة مبلغ'
     r'|شحن|سحب|صراف|خصم قسط|خصم مبلغ|تم خصم|purchase|\bpos\b|transfer|refund|revers|deposit|withdraw|\batm\b|payment|sadad|top.?up))',
     rf'(?=.*(?:{CURRENCY}|{FOREIGN}))',
     rf'(?=.*(?:(?:[*•]+|(?<![a-z])x{{2,}}) ?{DIGIT}{{3,4}}|{DIGIT}{{3,4}}[*•;]'
     rf'|{DIGIT}{{1,4}}[-/]{DIGIT}{{1,2}}[-/]{DIGIT}{{1,4}}[^0-9٠-٩\n]{{1,8}}{DIGIT}{{1,2}}:{DIGIT}{{2}}))',
+    r'|(?=.*(?:ت[أا]كيد (?:طلبك|شرا[ءئ]ك|(?:عملي[ةه] )?(?:ال)?شراء|مشترياتك)|\b(?:order|purchase)\b.*\bconfirmed|\bconfirmed\b.*\b(?:order|purchase)\b))',
+    rf'(?=.*(?:تابي|تمارا|tabby|tamara|نوع التمويل))(?=.*(?:{CURRENCY}))',
+    ')',
     '.+$',
 ])
 

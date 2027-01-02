@@ -99,6 +99,8 @@
     "remaining": "Remaining"
   },
   "form": {
+    "countUnknown": "The message does not say how many payments. Choose it here.",
+    "purchaseDay": "Purchase day",
     "add": "Add",
     "edit": "Edit commitment",
     "name": "Name",
@@ -294,6 +296,17 @@
       "declined": "Declined",
       "unknown": "Unknown message"
     },
+    "complete": "Complete",
+    "planRight": "Correct",
+    "planSame": "Yes",
+    "planAnother": "No, another",
+    "didPlan": "{{name}} confirmed",
+    "planOnce": "Added to {{service}}: {{amount}}, due {{date}}. Type: {{type}}.",
+    "planMany": "Added to {{service}}: {{amount}} a month, {{n}} payments. Type: {{type}}.",
+    "planNoCount": "Added to {{service}}: {{amount}} a month. The message does not say how many payments, so please set it.",
+    "planNoPayment": "A new {{service}} purchase, but the message does not state one payment or the shop.",
+    "planNot": "A new {{service}} purchase that is not added yet.",
+    "planTwin": "“{{name}}” is already in {{service}} with the same amount. Is it the same purchase?",
     "askMatch": "Is this the payment for “{{name}}”?",
     "askRecorded": "“{{name}}” is already marked as paid. Is this the same payment?",
     "askMany": "This could be a payment for one of your commitments.",
@@ -307,6 +320,7 @@
     "ignoreMessage": "Ignore message",
     "what": "What is this?",
     "as": {
+      "plan": "Tabby or Tamara purchase",
       "expense": "Expense",
       "payment": "Commitment payment",
       "refund": "Refund, lowers spending",

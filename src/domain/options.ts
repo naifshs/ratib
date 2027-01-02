@@ -71,7 +71,8 @@ export function payGroups(active: Commitment[]): PayGroup[] {
   ]
 }
 
-const mostCommon = (values: string[]) => {
+/** Empty values do not count. */
+export const mostCommon = (values: string[]) => {
   const counts = new Map<string, number>()
   for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { isNumber, keyToLearn } from '../domain/accounts'
 import { listOptions } from '../domain/options'
 import { byPurchaseUse, messageDate, payableItems, riyals, suggestSpendType } from '../domain/sms'
@@ -13,16 +14,16 @@ import ChipPicker from './ChipPicker'
 import { Tile } from './look'
 import { Money, Sheet } from './ui'
 
-type As = 'expense' | 'payment' | 'refund' | 'own' | 'none'
+type As = 'plan' | 'expense' | 'payment' | 'refund' | 'own' | 'none'
 
 /** What each kind of message can be. Transfers start with no answer, so they are never expenses by default. */
 const CHOICES: Record<SmsKind, As[]> = {
-  purchase: ['expense', 'payment', 'own'],
+  purchase: ['expense', 'payment', 'own', 'plan'],
   bill_payment: ['payment', 'expense', 'own'],
   transfer_out: ['own', 'payment', 'expense'],
   transfer_in: ['own', 'none', 'refund'],
   refund: ['refund', 'none'],
-  unknown: ['expense', 'payment', 'refund', 'own'],
+  unknown: ['expense', 'payment', 'refund', 'own', 'plan'],
   declined: [],
 }
 const FIRST: Partial<Record<SmsKind, As>> = { purchase: 'expense', refund: 'refund', bill_payment: 'payment' }
@@ -30,10 +31,11 @@ const FIRST: Partial<Record<SmsKind, As>> = { purchase: 'expense', refund: 'refu
 export default function MessageSheet({ m, onClose }: { m: SmsMessage; onClose: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
-  const { reopen, outcome, accountOf } = useMessages()
+  const { reopen, outcome, accountOf, nameOf } = useMessages()
+  const planned = useStore((s) => s.commitments.some((c) => c.id === m.id))
   const account = accountOf(m)
   return (
-    <Sheet tall={m.status === 'pending'} title={m.merchant ?? t(`sms.kind.${m.kind}`)} onClose={onClose}>
+    <Sheet tall={m.status === 'pending'} title={nameOf(m)} onClose={onClose}>
       {(close) => (
         <div className="space-y-6">
           <div>
@@ -48,7 +50,7 @@ export default function MessageSheet({ m, onClose }: { m: SmsMessage; onClose: (
               {m.kind !== 'declined' && (
                 <>
                   <button className="btn-soft w-full" onClick={() => { reopen(m); close() }}>{t('sms.reopen')}</button>
-                  {m.status === 'confirmed' && <p className="px-1 text-sm text-muted">{t('sms.reopenHint')}</p>}
+                  {m.status === 'confirmed' && !planned && <p className="px-1 text-sm text-muted">{t('sms.reopenHint')}</p>}
                 </>
               )}
             </>
@@ -62,6 +64,7 @@ export default function MessageSheet({ m, onClose }: { m: SmsMessage; onClose: (
 function Review({ m, close }: { m: SmsMessage; close: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
+  const navigate = useNavigate()
   const state = useStore()
   const { commitments, options, rules, expenses, today } = state
   const { read, addExpense, payItems, settle, settleOwn, ignore, accountOf } = useMessages()
@@ -97,6 +100,8 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
 
   function submit() {
     if (!as || missing.length) return setShowMissing(true)
+    // The form settles the message when the purchase is saved.
+    if (as === 'plan') return navigate(`/add?sms=${m.id}`)
     if (as === 'own') settleOwn([m], account)
     else if (as === 'none') settle(m)
     else if (as === 'payment') {
@@ -191,7 +196,7 @@ function Review({ m, close }: { m: SmsMessage; close: () => void }) {
         {showMissing && (missing.length > 0 || !as) && (
           <p role="alert" className="px-1 text-warn">{as ? t('form.missing', { fields: missing.join(t('comma')) }) : t('sms.chooseFirst')}</p>
         )}
-        <button type="button" className="btn-main w-full" onClick={submit}>{t('sms.confirm')}</button>
+        <button type="button" className="btn-main w-full" onClick={submit}>{t(as === 'plan' ? 'sms.complete' : 'sms.confirm')}</button>
         <button type="button" className="btn w-full text-muted" onClick={() => { ignore(m); close() }}>{t('sms.ignoreMessage')}</button>
       </div>
     </>

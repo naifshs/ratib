@@ -1,7 +1,9 @@
+import i18n from 'i18next'
 import { create } from 'zustand'
 import { accountOf, ownTransfer } from './domain/accounts'
 import { toISO } from './domain/cycle'
 import { BUILT_IN, optionsToSave } from './domain/options'
+import { canRecord, enteredByHand, planCommitment, readPlan } from './domain/plans'
 import type { Salary } from './domain/salary'
 import { autoSpendType, messageDate } from './domain/sms'
 import type {
@@ -188,6 +190,7 @@ export const useStore = create<Store>()((set, get) => {
   function fileKnown() {
     if (!get().settings.autoConfirm) return
     for (const m of get().messages) {
+      if (readPlan(m)) continue
       if (m.status === 'pending' && !filed.has(m.id) && ownTransfer(m, get().accountKeys)) {
         filed.add(m.id)
         get().confirmMessage(m.id, {})
@@ -200,6 +203,20 @@ export const useStore = create<Store>()((set, get) => {
         id: crypto.randomUUID(), date: messageDate(m), description: m.merchant!, spendType, amount: m.amount!,
         method: accountOf(m, get().accountKeys) ?? '', smsId: m.id,
       } })
+    }
+  }
+
+  /**
+   * Adds new Tabby and Tamara purchases to the commitments, so that they count right away.
+   * Their messages keep waiting until the user has completed them.
+   */
+  function filePlans() {
+    for (const m of get().messages) {
+      if (m.status !== 'pending' || filed.has(m.id) || get().commitments.some((c) => c.id === m.id)) continue
+      const plan = readPlan(m)
+      if (!plan || !canRecord(plan) || enteredByHand(m, plan, get())) continue
+      filed.add(m.id)
+      get().saveCommitments([planCommitment(m, plan, get(), get().settings.payday, i18n.t(`category.${plan.service}`))])
     }
   }
 
@@ -244,6 +261,7 @@ export const useStore = create<Store>()((set, get) => {
         if (seen !== changes) return void setTimeout(() => void get().load(), 500)
         set({ ...fresh, status: 'ready', offline: false, syncedAt: new Date().toISOString() })
         void store()
+        filePlans()
         fileKnown()
       } catch {
         if (open !== current) return
@@ -283,10 +301,15 @@ export const useStore = create<Store>()((set, get) => {
         api.call('saveCommitments', list), ...(added.length ? [api.call('saveOptions', merge([], added))] : []),
       )
     },
-    deleteCommitment: (id) => commit({
-      commitments: get().commitments.filter((c) => c.id !== id),
-      payments: get().payments.filter((p) => p.commitmentId !== id),
-    }, api.call('deleteCommitment', id)),
+    deleteCommitment: (id) => {
+      // One recorded from a message that still waits would come back with the next load.
+      const waits = get().messages.some((m) => m.id === id && m.status === 'pending')
+      commit({
+        commitments: get().commitments.filter((c) => c.id !== id),
+        payments: get().payments.filter((p) => p.commitmentId !== id),
+        ...(waits ? { messages: withStatus(id, 'ignored') } : {}),
+      }, api.call('deleteCommitment', id), ...(waits ? [api.call('ignoreSms', id)] : []))
+    },
     pay: (entries) => {
       const existing = get().payments
       const same = (a: Payment, b: { commitmentId: string; cycleIndex: number }) =>
