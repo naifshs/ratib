@@ -154,7 +154,7 @@ function CycleSheet({ at, onClose }: { at: ForecastCycle; onClose: () => void })
           </dl>
           <ul className="mt-4">
             {[...at.due].sort((a, b) => b.amount - a.amount).map((d) => (
-              <li key={d.commitment.id} className="flex min-h-15 items-center gap-3 border-b border-line py-2 last:border-0">
+              <li key={`${d.commitment.id}-${d.cycle}`} className="flex min-h-15 items-center gap-3 border-b border-line py-2 last:border-0">
                 <Tile category={d.commitment.category} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{d.commitment.name}</span>

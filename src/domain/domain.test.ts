@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cycleIndex, cycleRange, dueDate, dueInCycle, isDue, lastDueDate, missedItems, nextSalary, progress, salaryDate, status, unpaidCycles,
 } from './cycle'
+import { forecast } from './forecast'
 import { overlapsBudget, summarize, type MoneyState } from './summary'
 import type { Commitment, Payment } from './types'
 
@@ -157,6 +158,20 @@ describe('money', () => {
     expect(r).toMatchObject({ committed: 300, cashAvailable: 600, freeMoney: 9100 })
     const big = summarize(state({ commitments: [{ ...tabby, amount: 900 }], budgets }), NOW, TODAY)
     expect(big).toMatchObject({ cashAvailable: 400, freeMoney: 8700 })
+  })
+  it('takes a late payment out of the cycle it was made in', () => {
+    const before = { ...pay('A', NOW - 1, 940), paidAt: '2026-11-20' }
+    const late = { ...before, paidAt: TODAY }
+    const run = (payments: Payment[], cycle = NOW, budgets: MoneyState['budgets'] = []) => summarize(state({ commitments: [A], payments, budgets }), cycle, TODAY)
+    expect(run([before])).toMatchObject({ late: [], committed: 1000, freeMoney: 9000 })
+    expect(run([late])).toMatchObject({ late: [{ cycle: NOW - 1, amount: 940 }], committed: 1940, freeMoney: 8060 })
+    expect(run([late], NOW + 1).freeMoney).toBe(9000)
+    // Both months paid now, and one paid ahead
+    expect(run([late, pay('A', NOW, 1000)]).freeMoney).toBe(8060)
+    expect(run([pay('A', NOW + 1, 1000)]).freeMoney).toBe(9000)
+    // A budget of the same type stays whole
+    expect(run([late], NOW, [{ spendType: 'loan', monthlyAmount: 300 }])).toMatchObject({ cashAvailable: 300, freeMoney: 7760 })
+    expect(forecast(state({ commitments: [A], payments: [late] }), TODAY, 2).map((x) => [x.due.length, x.committed])).toEqual([[2, 1940], [1, 1000]])
   })
   it('uses the actual amount once paid', () => {
     const s = state({ commitments: [A], payments: [pay('A', NOW, 950.5)] })

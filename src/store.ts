@@ -68,8 +68,8 @@ interface Store extends Data {
   /** Also keeps any new list values it uses. */
   saveCommitments: (c: Commitment[]) => void
   deleteCommitment: (id: string) => void
-  /** Adds payments, replacing any already recorded for the same commitment and cycle. */
-  pay: (entries: { commitmentId: string; cycleIndex: number; actualAmount: number }[]) => void
+  /** Adds payments, replacing any already recorded for the same commitment and cycle. They count as made today unless `paidAt` says otherwise. */
+  pay: (entries: { commitmentId: string; cycleIndex: number; actualAmount: number; paidAt?: string }[]) => void
   unpay: (ids: string[]) => void
   /** The ids of payments recorded for these commitments and cycles */
   paymentIds: (entries: { commitmentId: string; cycleIndex: number }[]) => string[]
@@ -293,7 +293,7 @@ export const useStore = create<Store>()((set, get) => {
         a.commitmentId === b.commitmentId && a.cycleIndex === b.cycleIndex
       const added = entries.map((e): Payment => {
         const old = existing.find((p) => same(p, e))
-        return { ...e, id: old?.id ?? crypto.randomUUID(), paidAt: get().today, smsId: old?.smsId ?? null }
+        return { ...e, id: old?.id ?? crypto.randomUUID(), paidAt: e.paidAt ?? get().today, smsId: old?.smsId ?? null }
       })
       commit({ payments: [...existing.filter((p) => !entries.some((e) => same(p, e))), ...added] }, api.call('savePayments', added))
     },

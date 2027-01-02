@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import CommitmentSheet from '../components/CommitmentSheet'
 import DueRow from '../components/DueRow'
+import LateSheet from '../components/LateSheet'
 import { ExpenseSheet } from '../components/ExpenseForm'
 import Guilloche from '../components/Guilloche'
 import { Tile } from '../components/look'
@@ -41,9 +42,10 @@ export default function Home() {
   const [transferTo, setTransferTo] = useState<string | null>(null)
   const cycle = cycleIndex(today, payday)
   const s = summarize(state, cycle, today)
-  const missed = missedItems(state.commitments, state.payments, today, payday)
+  const missed = missedItems(state.commitments, state.payments, today, payday).filter((d) => !d.paid)
+  const [late, setLate] = useState<DueItem | null>(null)
   const unpaid = s.due.filter((d) => !d.paid)
-  const paid = s.due.filter((d) => d.paid)
+  const paid = [...s.late, ...s.due.filter((d) => d.paid)]
   const waiting = state.messages.filter((m) => m.status === 'pending').length
   // On a Saturday payday the cycle has started but its own salary comes on Sunday.
   const nextPay = [cycle, cycle + 1].map((c) => salaryDate(c, payday)).find((d) => d >= today)!
@@ -139,7 +141,7 @@ export default function Home() {
           <Heading>{t('home.missed')}</Heading>
           <ul className="card py-1">
             {missed.map((d) => (
-              <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} />
+              <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} onPay={() => setLate(d)} />
             ))}
           </ul>
           <p className="mt-2 px-1 text-sm text-muted">{t('home.missedHint')}</p>
@@ -166,7 +168,7 @@ export default function Home() {
             <ChevronDown size={18} className="text-muted group-open:rotate-180" aria-hidden />
           </summary>
           <ul className="pb-1">
-            {paid.map((d) => <DueRow key={d.commitment.id} item={d} onOpen={() => setOpen(d.commitment.id)} />)}
+            {paid.map((d) => <DueRow key={`${d.commitment.id}-${d.cycle}`} item={d} onOpen={() => setOpen(d.commitment.id)} />)}
           </ul>
         </details>
       )}
@@ -174,7 +176,7 @@ export default function Home() {
       {s.netSalary > 0 && (
         <>
           <Heading end={<Link to="/salary" className="-my-3 inline-flex min-h-11 items-center font-semibold text-main"><Money value={s.netSalary} /></Link>}>{t('home.split')}</Heading>
-          <SalarySplit due={s.due} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
+          <SalarySplit due={[...s.late, ...s.due]} budget={s.cashAvailable} free={s.freeMoney} committedPct={s.committedPct}
             savings={savings(s, savingsTargetPct)} />
         </>
       )}
@@ -183,6 +185,7 @@ export default function Home() {
         <TransferSheet transfer={move} main={main} accounts={listOptions('account', state.commitments, state.options).filter((o) => o.count > 0).map((o) => o.value)}
           onClose={() => setTransferTo(null)} />
       )}
+      {late && <LateSheet item={late} onClose={() => setLate(null)} />}
       {open && <CommitmentSheet id={open} onClose={() => setOpen(null)} />}
     </>
   )

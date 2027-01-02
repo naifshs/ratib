@@ -1,4 +1,4 @@
-import { cycleIndex, cycleRange, daysBetween, dueInCycle, salaryDate } from './cycle'
+import { cycleIndex, cycleRange, daysBetween, dueInCycle, paidLate, salaryDate } from './cycle'
 import { round2 } from './round'
 import { netAt, type Salary } from './salary'
 import type { Budget, Commitment, DailyExpense, Payment, Settings } from './types'
@@ -35,7 +35,9 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const { payday } = s.settings
   const netSalary = netAt(s.salaries, cycle)
   const due = dueInCycle(s.commitments, s.payments, cycle, today, payday)
-  const committed = round2(sum(due, (d) => d.amount))
+  // Late payments come straight out of free money: the budgets are for what is due in this cycle.
+  const late = paidLate(s.commitments, s.payments, cycle, today, payday)
+  const committed = round2(sum(due, (d) => d.amount) + sum(late, (d) => d.amount))
 
   const spent = s.expenses.filter((e) => cycleIndex(e.date, payday) === cycle)
   const spentOn = (type: string) => round2(sum(spent.filter((e) => e.spendType === type), (e) => e.amount))
@@ -59,7 +61,7 @@ export function summarize(s: MoneyState, cycle: number, today: string) {
   const range = cycleRange(cycle, payday)
   const daysLeft = Math.max(1, daysBetween(today, salaryDate(cycle + 1, payday)))
   return {
-    netSalary, due, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
+    netSalary, due, late, committed, cashAvailable, freeMoney, unbudgetedSpending, range, daysLeft,
     budgets, others, spent: round2(sum(spent, (e) => e.amount)),
     dailyAllowance: round2((freeMoney - unbudgetedSpending) / daysLeft),
     committedPct: netSalary > 0 ? committed / netSalary : 0,

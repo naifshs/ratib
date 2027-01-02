@@ -29,7 +29,7 @@
     "perDay": "a day until payday",
     "unbudgeted": "You spent {{amount}} outside or over your budgets",
     "missed": "Overdue from earlier cycles",
-    "missedHint": "Not taken out of this cycle’s free money.",
+    "missedHint": "Taken out of what is left in the cycle you pay them in.",
     "committedPct": "{{pct}} of salary committed",
     "nothingDue": "Nothing is due this cycle.",
     "setSalary": "Add your salary to see correct numbers.",
@@ -585,5 +585,12 @@
     "walletHint": "Banks report adding money to a wallet as a purchase. If the wallet is here, Ratib knows it is a transfer between your accounts and does not count it as an expense.",
     "walletNote": "What you spend from the wallet counts when its message arrives, or when you add it yourself.",
     "addWallet": "Add a wallet"
+  },
+  "late": {
+    "title": "When did you pay {{name}}?",
+    "now": "In this cycle",
+    "nowHint": "{{amount}} comes out of what is left.",
+    "before": "Earlier, and forgot to record it",
+    "beforeHint": "What is left does not change."
   }
 }

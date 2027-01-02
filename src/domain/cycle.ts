@@ -125,7 +125,7 @@ export function dueInCycle(
 /**
  * Payments missed in earlier cycles, since the commitment was added to the app.
  * Ones paid today stay in the list so that the tap can be undone.
- * They are shown only: a late payment belongs to its own cycle, not to this cycle's money.
+ * Nothing is taken out for them until they are paid: see paidLate.
  */
 export function missedItems(
   commitments: Commitment[], payments: Payment[], today: string, payday: number,
@@ -141,6 +141,17 @@ export function missedItems(
       if (item && (!item.paid || item.payment?.paidAt === today)) out.push(item)
     }
     return out
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+/** Payments for earlier cycles that were made in this one. They came out of this cycle's salary. */
+export function paidLate(
+  commitments: Commitment[], payments: Payment[], cycle: number, today: string, payday: number,
+): DueItem[] {
+  return payments.filter((p) => p.cycleIndex < cycle && cycleIndex(p.paidAt, payday) === cycle).flatMap((p) => {
+    const c = commitments.find((x) => x.id === p.commitmentId)
+    const item = c && dueItem(c, payments, p.cycleIndex, today, payday)
+    return item ? [item] : []
   }).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }
 

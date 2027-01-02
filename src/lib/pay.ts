@@ -6,10 +6,11 @@ import { useStore } from '../store'
 export function usePay() {
   const { t } = useTranslation()
   return {
-    pay: (items: DueItem[], name: string) => {
+    /** `onTime`: paid when it was due and only recorded now */
+    pay: (items: DueItem[], name: string, onTime = false) => {
       const { pay, unpay, paymentIds, showToast } = useStore.getState()
       const entries = items.filter((d) => !d.paid)
-        .map((d) => ({ commitmentId: d.commitment.id, cycleIndex: d.cycle, actualAmount: d.commitment.amount }))
+        .map((d) => ({ commitmentId: d.commitment.id, cycleIndex: d.cycle, actualAmount: d.commitment.amount, ...(onTime ? { paidAt: d.dueDate } : {}) }))
       showToast({
         text: t('toast.paid', { name }),
         undo: () => unpay(paymentIds(entries)),

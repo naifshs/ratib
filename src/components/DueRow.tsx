@@ -6,8 +6,8 @@ import { Tile } from './look'
 import PayButton from './PayButton'
 import { Money } from './ui'
 
-/** `inGroup`: inside an opened group, which already shows the tile. */
-export default function DueRow({ item, onOpen, inGroup }: { item: DueItem; onOpen: () => void; inGroup?: boolean }) {
+/** `inGroup`: inside an opened group, which already shows the tile. `onPay`: instead of paying at once. */
+export default function DueRow({ item, onOpen, inGroup, onPay }: { item: DueItem; onOpen: () => void; inGroup?: boolean; onPay?: () => void }) {
   const { t } = useTranslation()
   const f = useFormat()
   const { pay, undo } = usePay()
@@ -30,7 +30,7 @@ export default function DueRow({ item, onOpen, inGroup }: { item: DueItem; onOpe
       </button>
       <PayButton paid={paid} warn={overdue} disabled={autoPaid}
         label={t(paid ? 'item.undo' : 'item.pay', { name: c.name })}
-        onClick={() => (paid ? undo([item]) : pay([item], c.name))} />
+        onClick={() => (paid ? undo([item]) : onPay ? onPay() : pay([item], c.name))} />
     </li>
   )
 }
